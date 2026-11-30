@@ -229,16 +229,22 @@ function groupByProject<T extends { proyecto: { id: string; nombre: string; nume
   }
 }
 
-function splitGroups<T>(grupos: ProyGrupo<T>[], hoy: string, sortBy: string): { proximos: ProyGrupo<T>[]; pasados: ProyGrupo<T>[] } {
+// `urgente`: un renglón que ya vence (hoy o antes) sube su grupo arriba aunque
+// el evento ya haya pasado; si no, se perdería al fondo entre los "pasados".
+function splitGroups<T>(
+  grupos: ProyGrupo<T>[], hoy: string, sortBy: string, urgente?: (item: T) => boolean,
+): { proximos: ProyGrupo<T>[]; pasados: ProyGrupo<T>[] } {
   if (sortBy === "nombre_asc") {
     // If grouped by entity, don't split by "pasados" or "proximos" because we are just showing entities
     return { proximos: grupos, pasados: [] };
   }
+  const esProximo = (g: ProyGrupo<T>) =>
+    !g.fechaEvento || g.fechaEvento.substring(0, 10) >= hoy || (!!urgente && g.items.some(urgente));
   const proximos = grupos
-    .filter(g => !g.fechaEvento || g.fechaEvento.substring(0, 10) >= hoy)
+    .filter(esProximo)
     .sort((a, b) => (a.fechaEvento ?? "9999").localeCompare(b.fechaEvento ?? "9999"));
   const pasados = grupos
-    .filter(g => !!g.fechaEvento && g.fechaEvento.substring(0, 10) < hoy)
+    .filter(g => !esProximo(g))
     .sort((a, b) => b.fechaEvento!.localeCompare(a.fechaEvento!));
   return { proximos, pasados };
 }
@@ -1661,7 +1667,10 @@ export default function CobrosPagosPage({ view }: { view?: "cobros" | "programac
               <p className="ms-subtitle">Sin cuentas por pagar</p>
             </div>
           ) : (() => {
-            const { proximos: _pp, pasados: _pv } = splitGroups(groupByProject(cxpList, sortBy), hoyStr, sortBy);
+            const { proximos: _pp, pasados: _pv } = splitGroups(
+              groupByProject(cxpList, sortBy), hoyStr, sortBy,
+              c => c.estado !== "LIQUIDADO" && c.estado !== "CANCELADO" && c.fechaCompromiso.substring(0, 10) <= hoyStr,
+            );
             let _pvLastMonth = "";
             return [..._pp, ..._pv].map((grupo, idx) => {
             const totalGrupo = grupo.items.filter(c => c.estado !== "LIQUIDADO").reduce((s, c) => s + (c.monto - c.montoPagado), 0);

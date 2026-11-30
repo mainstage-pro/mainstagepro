@@ -40,6 +40,8 @@ interface ProyectoCiclo {
   cliente: string;
   fechaEvento: string;
   presupuestoTerceros: number;
+  /** Evento de un ciclo anterior: solo trae lo que sigue pendiente y ya vence. */
+  arrastre: boolean;
   gastos: Gasto[];
 }
 
@@ -584,6 +586,11 @@ export default function PagosProveedoresPage() {
                       <p className="text-gray-500 text-xs">
                         {p.cliente} · {fmtDate(p.fechaEvento, { weekday: "long", day: "numeric", month: "long" })}
                       </p>
+                      {p.arrastre && (
+                        <p className="text-[11px] text-red-400 mt-0.5">
+                          Evento de un ciclo anterior · solo lo pendiente que ya vence
+                        </p>
+                      )}
                     </div>
                     <div className="text-right">
                       {p.presupuestoTerceros > 0 && (
@@ -1083,6 +1090,7 @@ export default function PagosProveedoresPage() {
                             </Link>
                             <p className="text-xs text-gray-500 truncate">
                               {p.cliente} · {fmtDate(p.fechaEvento)}
+                              {p.arrastre && <span className="text-red-400"> · ciclo anterior</span>}
                             </p>
                           </div>
                           <p className="text-sm font-bold text-[#B3985B] shrink-0">{fmt(total)}</p>

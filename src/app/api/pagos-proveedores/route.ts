@@ -63,47 +63,70 @@ export async function GET(req: NextRequest) {
   const cicloDate = cicloStr ? new Date(cicloStr + "T12:00:00Z") : cicloVigente();
   const { desde, hasta } = rangoDelCiclo(cicloDate);
 
-  const proyectos = await prisma.proyecto.findMany({
-    where: {
-      fechaEvento: { gte: desde, lte: hasta },
-      OR: [{ proveedoresEvento: { some: {} } }, { cuentasPagar: { some: SOLO_PROVEEDORES } }],
-    },
-    select: {
-      id: true,
-      nombre: true,
-      numeroProyecto: true,
-      fechaEvento: true,
-      cliente: { select: { nombre: true } },
-      cotizacion: { select: { subtotalTerceros: true } },
-      proveedoresEvento: {
-        orderBy: [{ imprevisto: "asc" }, { createdAt: "asc" }],
-        select: {
-          id: true, nombreProveedor: true, servicioEquipo: true, tipoAcreedor: true,
-          proveedorId: true, tecnicoId: true, personalId: true, costoAcordado: true,
-          unidades: true, imprevisto: true, solicitadoPor: true, fechaSolicitud: true,
-          notas: true,
-          proveedor: { select: SELECT_BANCARIOS_PROVEEDOR },
-          tecnico: { select: SELECT_BANCARIOS_TECNICO },
-          personal: { select: SELECT_BANCARIOS_PERSONAL },
-          cuentaPagar: {
-            select: { id: true, estado: true, monto: true, montoPagado: true, montoCompensado: true },
-          },
-        },
-      },
-      cuentasPagar: {
-        where: SOLO_PROVEEDORES,
-        orderBy: { fechaCompromiso: "asc" },
-        select: {
-          id: true, concepto: true, monto: true, montoPagado: true, montoCompensado: true,
-          estado: true, tipoAcreedor: true, notas: true,
-          proveedor: { select: { id: true, nombre: true, empresa: true, ...SELECT_BANCARIOS_PROVEEDOR } },
-          tecnico: { select: { id: true, nombre: true, ...SELECT_BANCARIOS_TECNICO } },
-          proveedorEvento: { select: { id: true } },
+  // Arrastre: lo que se le sigue debiendo a un proveedor de un evento de ciclos
+  // anteriores entra al ciclo donde vence (o ya venció), no solo a la semana
+  // del evento. De esos proyectos solo se traen las cuentas pendientes.
+  const pendienteAlCiclo = {
+    ...SOLO_PROVEEDORES,
+    estado: { in: ["PENDIENTE", "PARCIAL", "VENCIDO"] },
+    fechaCompromiso: { lte: hasta },
+  };
+
+  const selectProyecto = (soloPendientes: boolean) => ({
+    id: true,
+    nombre: true,
+    numeroProyecto: true,
+    fechaEvento: true,
+    cliente: { select: { nombre: true } },
+    cotizacion: { select: { subtotalTerceros: true } },
+    proveedoresEvento: {
+      where: soloPendientes ? { cuentaPagar: { is: pendienteAlCiclo } } : {},
+      orderBy: [{ imprevisto: "asc" as const }, { createdAt: "asc" as const }],
+      select: {
+        id: true, nombreProveedor: true, servicioEquipo: true, tipoAcreedor: true,
+        proveedorId: true, tecnicoId: true, personalId: true, costoAcordado: true,
+        unidades: true, imprevisto: true, solicitadoPor: true, fechaSolicitud: true,
+        notas: true,
+        proveedor: { select: SELECT_BANCARIOS_PROVEEDOR },
+        tecnico: { select: SELECT_BANCARIOS_TECNICO },
+        personal: { select: SELECT_BANCARIOS_PERSONAL },
+        cuentaPagar: {
+          select: { id: true, estado: true, monto: true, montoPagado: true, montoCompensado: true },
         },
       },
     },
-    orderBy: { fechaEvento: "asc" },
+    cuentasPagar: {
+      where: soloPendientes ? pendienteAlCiclo : SOLO_PROVEEDORES,
+      orderBy: { fechaCompromiso: "asc" as const },
+      select: {
+        id: true, concepto: true, monto: true, montoPagado: true, montoCompensado: true,
+        estado: true, tipoAcreedor: true, notas: true,
+        proveedor: { select: { id: true, nombre: true, empresa: true, ...SELECT_BANCARIOS_PROVEEDOR } },
+        tecnico: { select: { id: true, nombre: true, ...SELECT_BANCARIOS_TECNICO } },
+        proveedorEvento: { select: { id: true } },
+      },
+    },
   });
+
+  const [delCiclo, anteriores] = await Promise.all([
+    prisma.proyecto.findMany({
+      where: {
+        fechaEvento: { gte: desde, lte: hasta },
+        OR: [{ proveedoresEvento: { some: {} } }, { cuentasPagar: { some: SOLO_PROVEEDORES } }],
+      },
+      select: selectProyecto(false),
+      orderBy: { fechaEvento: "asc" },
+    }),
+    prisma.proyecto.findMany({
+      where: { fechaEvento: { lt: desde }, cuentasPagar: { some: pendienteAlCiclo } },
+      select: selectProyecto(true),
+      orderBy: { fechaEvento: "asc" },
+    }),
+  ]);
+  const proyectos = [
+    ...anteriores.map((p) => ({ ...p, arrastre: true })),
+    ...delCiclo.map((p) => ({ ...p, arrastre: false })),
+  ];
 
   const proyectosData = proyectos.map((p) => {
     const gastos: GastoProveedor[] = [];
@@ -172,7 +195,10 @@ export async function GET(req: NextRequest) {
       numeroProyecto: p.numeroProyecto,
       cliente: p.cliente?.nombre ?? "",
       fechaEvento: p.fechaEvento?.toISOString().slice(0, 10) ?? "",
-      presupuestoTerceros: p.cotizacion?.subtotalTerceros ?? 0,
+      // De un ciclo anterior solo vienen sus pendientes: comparar contra el
+      // presupuesto completo del evento no diría nada.
+      presupuestoTerceros: p.arrastre ? 0 : p.cotizacion?.subtotalTerceros ?? 0,
+      arrastre: p.arrastre,
       gastos,
     };
   });
