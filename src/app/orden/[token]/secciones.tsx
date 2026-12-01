@@ -10,7 +10,7 @@ import type { OrdenProduccion } from "@/lib/orden-produccion";
 import { agruparEquiposDisciplinaCategoria, agruparPorDisciplina, etiquetaDisciplina, rangoDisciplinas } from "@/lib/orden-equipos";
 import { DISCIPLINA_COLORS_PRINT } from "@/lib/disciplinaColors";
 import { rangoParticipacion } from "@/lib/ciclo-pago";
-import { Cantidad, CatHead, Chip, Cuadro, Miniatura, NotaBox, PorConfirmar, Telefono, Vacio } from "./ui";
+import { Accesorios, Cantidad, CatHead, Chip, Cuadro, Miniatura, NotaBox, PorConfirmar, Telefono, Vacio } from "./ui";
 
 /**
  * "6:45 AM" en una sola línea. El AM/PM va en gris y pequeño para que el ojo
@@ -176,9 +176,11 @@ export function Equipo({ orden }: { orden: OrdenProduccion }) {
                       <Miniatura url={e.imagenUrl} alt={titulo} />
                       <div className="min-w-0 flex-1">
                         <p className="text-[#0d0d0d] text-[14px] font-bold leading-snug">{titulo}</p>
-                        {subtitulo && <p className="text-[#888] text-[11.5px] leading-snug">{subtitulo}</p>}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <Cantidad n={e.cantidad} />
+                          {subtitulo && <span className="text-[#7a7a7a] text-[11.5px] leading-snug">{subtitulo}</span>}
+                        </div>
                       </div>
-                      <Cantidad n={e.cantidad} />
                       {e.tipo === "EXTERNO" && <Chip tono="ambar">Externo</Chip>}
                     </div>
 
@@ -188,20 +190,7 @@ export function Equipo({ orden }: { orden: OrdenProduccion }) {
                       </p>
                     )}
 
-                    {e.accesorios.length > 0 && (
-                      <div className="grid grid-cols-2 gap-1.5 p-2 bg-[#f8f8f8] border-t border-[#e8e8e8]">
-                        {e.accesorios.map((a, j) => (
-                          <div key={j} className="flex items-center gap-1.5 bg-[#f0f0f0] rounded px-2 py-1.5 min-w-0">
-                            <span className="flex-1 min-w-0 text-[#5a5a5a] text-[11.5px] truncate">{a.nombre}</span>
-                            {a.cantidad > 1 && (
-                              <span className="shrink-0 text-[#9A7A3F] text-[10px] font-bold tabular-nums">
-                                ×{a.cantidad}
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                    {e.accesorios.length > 0 && <Accesorios items={e.accesorios} />}
 
                     {e.montaje && (
                       <p className="px-3 py-2 border-t border-[#e8e8e8] text-[#9A7A3F] text-[11.5px] leading-snug">{e.montaje}</p>
@@ -230,8 +219,10 @@ export function EquipoExtra({ orden }: { orden: OrdenProduccion }) {
       {orden.equiposExtra.map((e, i) => (
         <Cuadro key={i}>
           <div className="flex items-center gap-2.5 px-3 py-2.5">
-            <p className="min-w-0 flex-1 text-[#0d0d0d] text-[14px] font-bold leading-snug">{e.descripcion}</p>
-            <Cantidad n={e.cantidad} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[#0d0d0d] text-[14px] font-bold leading-snug">{e.descripcion}</p>
+              <div className="mt-1"><Cantidad n={e.cantidad} /></div>
+            </div>
           </div>
 
           {e.notas && (
@@ -240,18 +231,7 @@ export function EquipoExtra({ orden }: { orden: OrdenProduccion }) {
             </p>
           )}
 
-          {e.accesorios.length > 0 && (
-            <div className="grid grid-cols-2 gap-1.5 p-2 bg-[#f8f8f8] border-t border-[#e8e8e8]">
-              {e.accesorios.map((a, j) => (
-                <div key={j} className="flex items-center gap-1.5 bg-[#f0f0f0] rounded px-2 py-1.5 min-w-0">
-                  <span className="flex-1 min-w-0 text-[#5a5a5a] text-[11.5px] truncate">{a.nombre}</span>
-                  {a.cantidad > 1 && (
-                    <span className="shrink-0 text-[#9A7A3F] text-[10px] font-bold tabular-nums">×{a.cantidad}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+          {e.accesorios.length > 0 && <Accesorios items={e.accesorios} />}
         </Cuadro>
       ))}
     </div>

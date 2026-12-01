@@ -5,6 +5,7 @@ import {
 import { fmt24to12 } from '@/lib/hora'
 import { agruparEquiposDisciplinaCategoria } from '@/lib/orden-equipos'
 import { BandaDisciplina } from '@/components/pdf/BandaDisciplina'
+import { EquipoCargaCard, CategoriaCargaHead } from '@/components/pdf/EquipoCargaPdf'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -80,7 +81,6 @@ export type RiderPDFData = {
 const GOLD   = '#9A7A3F'  // gold oscurecido para legibilidad en blanco
 const WHITE  = '#ffffff'  // fondo de página
 const LIGHT1 = '#f8f8f8'  // fondo de tarjetas
-const LIGHT2 = '#f0f0f0'  // fondo accesorios / stats
 const BORDER = '#e0e0e0'  // bordes
 const INK1   = '#111111'  // texto principal
 const INK5   = '#555555'  // texto secundario
@@ -110,29 +110,7 @@ const s = StyleSheet.create({
   sectionHead:{ flexDirection: 'row', alignItems: 'center', marginTop: 16, marginBottom: 8 },
   sectionLine:{ flex: 1, height: 1, backgroundColor: BORDER },
   sectionTxt: { fontSize: 8, color: GOLD, textTransform: 'uppercase', letterSpacing: 2, marginHorizontal: 10, fontFamily: 'Helvetica-Bold' },
-  // Equipment card
-  equipCard:  { backgroundColor: WHITE, borderWidth: 1, borderColor: BORDER, borderRadius: 5, marginBottom: 8, overflow: 'hidden' },
-  equipHead:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: BORDER },
-  checkBox:   { width: 12, height: 12, borderWidth: 1.5, borderColor: INK5, borderRadius: 2, marginRight: 8 },
-  equipName:  { fontSize: 10, color: INK1, flex: 1, fontFamily: 'Helvetica-Bold' },
-  equipMeta:  { fontSize: 8, color: INK8 },
-  // La cantidad va en negro: es el dato que se lee en bodega sobre papel impreso.
-  badge:      { backgroundColor: LIGHT1, borderWidth: 1, borderColor: INK1, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
-  badgeTxt:   { fontSize: 8, color: INK1, fontFamily: 'Helvetica-Bold' },
-  // Accesorios grid
-  accGrid:    { flexDirection: 'row', flexWrap: 'wrap', padding: 8, gap: 6, backgroundColor: LIGHT1 },
-  accItem:    { flexDirection: 'row', alignItems: 'center', width: '48%', backgroundColor: LIGHT2, borderRadius: 3, padding: 5 },
-  accCheck:   { width: 10, height: 10, borderWidth: 1, borderColor: INK5, borderRadius: 2, marginRight: 5 },
-  accTxt:     { fontSize: 8, color: INK5, flex: 1 },
-  accQty:     { fontSize: 7, color: INK1, marginLeft: 4, fontFamily: 'Helvetica-Bold' },
-  // Categoria header
-  catHead:    { backgroundColor: INK1, paddingHorizontal: 10, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: BORDER },
-  catTxt:     { fontSize: 7, color: WHITE, textTransform: 'uppercase', letterSpacing: 1.5, fontFamily: 'Helvetica-Bold' },
-  // Notas
-  notaRow:    { paddingHorizontal: 10, paddingVertical: 5, backgroundColor: LIGHT1 },
-  notaTxt:    { fontSize: 8, color: INK5, fontStyle: 'italic' },
-  montajeRow: { paddingHorizontal: 10, paddingTop: 3, paddingBottom: 4 },
-  montajeTxt: { fontSize: 7.5, color: GOLD },
+  // Las tarjetas de equipo viven en pdf/EquipoCargaPdf (compartidas con las fichas).
   // Footer
   footer:     { marginTop: 32, borderTopWidth: 1, borderTopColor: BORDER, paddingTop: 20 },
   sigRow:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
@@ -336,64 +314,20 @@ export function RiderPDF({ data }: { data: RiderPDFData }) {
         {categorias.map(({ categoria: catNombre, items: equipos, disciplina, abreDisciplina }, gi) => (
           <View key={catNombre} style={{ marginBottom: 10 }}>
             {abreDisciplina && <BandaDisciplina disciplina={disciplina} primera={gi === 0} />}
-            {/* Categoría header — pegado al primer equipo */}
-            <View style={s.catHead} wrap={false}>
-              <Text style={s.catTxt}>{catNombre}</Text>
-            </View>
+            <CategoriaCargaHead nombre={catNombre} />
 
             {equipos.map(eq => (
-              <View key={eq.id} style={s.equipCard} wrap={false}>
-                {/* Equipo header */}
-                  <View style={s.equipHead}>
-                  <View style={s.checkBox} />
-                  {eq.equipo.imagenUrl && (
-                    <Image src={eq.equipo.imagenUrl} style={{ width: 36, height: 36, marginRight: 6, objectFit: 'contain' }} />
-                  )}
-                  <Text style={s.equipName}>
-                    {[eq.equipo.marca, eq.equipo.modelo].filter(Boolean).join(' ') || eq.equipo.descripcion}
-                  </Text>
-                  {([eq.equipo.marca, eq.equipo.modelo].filter(Boolean).join(' ') !== eq.equipo.descripcion) && (
-                    <Text style={[s.equipMeta, { marginRight: 8, flex: 1 }]}>{eq.equipo.descripcion}</Text>
-                  )}
-                  <View style={s.badge}>
-                    <Text style={s.badgeTxt}>×{eq.cantidad}</Text>
-                  </View>
-                  {eq.tipo === 'EXTERNO' && (
-                    <View style={{ backgroundColor: '#b4530920', borderWidth: 0.5, borderColor: '#b45309', borderRadius: 3, paddingHorizontal: 5, paddingVertical: 2, marginLeft: 4 }}>
-                      <Text style={{ fontSize: 6.5, color: '#b45309', fontFamily: 'Helvetica-Bold', textTransform: 'uppercase', letterSpacing: 0.5 }}>Externo</Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* Notas del equipo */}
-                {eq.notas && (
-                  <View style={s.notaRow}>
-                    <Text style={s.notaTxt}>Nota: {eq.notas}</Text>
-                  </View>
-                )}
-
-                {/* Accesorios */}
-                {eq.riderAccesorios.length > 0 && (
-                  <View style={s.accGrid}>
-                    {eq.riderAccesorios.map(acc => (
-                      <View key={acc.id} style={s.accItem}>
-                        <View style={s.accCheck} />
-                        <Text style={s.accTxt}>{acc.nombre}</Text>
-                        {acc.cantidad > 1 && (
-                          <Text style={s.accQty}>×{acc.cantidad}</Text>
-                        )}
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                {/* Montaje capturado por el coordinador */}
-                {eq.montaje ? (
-                  <View style={s.montajeRow}>
-                    <Text style={s.montajeTxt}>{eq.montaje}</Text>
-                  </View>
-                ) : null}
-              </View>
+              <EquipoCargaCard
+                key={eq.id}
+                nombre={[eq.equipo.marca, eq.equipo.modelo].filter(Boolean).join(' ') || eq.equipo.descripcion}
+                descripcion={eq.equipo.descripcion}
+                cantidad={eq.cantidad}
+                imagenUrl={eq.equipo.imagenUrl}
+                etiqueta={eq.tipo === 'EXTERNO' ? { texto: 'Externo', tono: 'ambar' } : null}
+                nota={eq.notas}
+                montaje={eq.montaje}
+                accesorios={eq.riderAccesorios}
+              />
             ))}
           </View>
         ))}
@@ -402,35 +336,15 @@ export function RiderPDF({ data }: { data: RiderPDFData }) {
         {data.cotizacionLineas.length > 0 && (
           <>
             <SectionHeader title="Equipos adicionales" />
-            <View style={{ borderWidth: 1, borderColor: BORDER, borderRadius: 5, overflow: 'hidden', marginBottom: 8 }}>
-              {data.cotizacionLineas.map((l, i) => (
-                <View
-                  key={l.id}
-                  wrap={false}
-                  style={[
-                    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 7 },
-                    i < data.cotizacionLineas.length - 1
-                      ? { borderBottomWidth: 0.5, borderBottomColor: BORDER }
-                      : {},
-                    i % 2 === 1 ? { backgroundColor: LIGHT1 } : {},
-                  ]}
-                >
-                  <View style={{ width: 12, height: 12, borderWidth: 1.5, borderColor: INK5, borderRadius: 2, marginRight: 8, flexShrink: 0 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 9, color: INK1 }}>
-                      {l.descripcion}{l.marca ? ` — ${l.marca}` : ''}
-                    </Text>
-                    {l.notas ? <Text style={{ fontSize: 7.5, color: INK8, marginTop: 1 }}>{l.notas}</Text> : null}
-                  </View>
-                  <View style={[s.badge, { marginLeft: 8 }]}>
-                    <Text style={s.badgeTxt}>×{l.cantidad}</Text>
-                  </View>
-                  <Text style={{ fontSize: 7, color: l.tipo === 'EQUIPO_EXTERNO' ? '#b45309' : INK8, marginLeft: 6, width: 44, textAlign: 'right' }}>
-                    {l.tipo === 'EQUIPO_EXTERNO' ? 'Tercero' : 'Adicional'}
-                  </Text>
-                </View>
-              ))}
-            </View>
+            {data.cotizacionLineas.map(l => (
+              <EquipoCargaCard
+                key={l.id}
+                nombre={`${l.descripcion}${l.marca ? ` — ${l.marca}` : ''}`}
+                cantidad={l.cantidad}
+                etiqueta={l.tipo === 'EQUIPO_EXTERNO' ? { texto: 'Tercero', tono: 'ambar' } : { texto: 'Adicional', tono: 'gris' }}
+                nota={l.notas}
+              />
+            ))}
           </>
         )}
 
@@ -439,38 +353,15 @@ export function RiderPDF({ data }: { data: RiderPDFData }) {
           <>
             <SectionHeader title="Equipos adicionales" />
             {data.equiposRiderExtra.map(eq => (
-              <View key={eq.id} style={[s.equipCard, { marginBottom: 8 }]} wrap={false}>
-                <View style={s.equipHead}>
-                  <View style={s.checkBox} />
-                  <Text style={s.equipName}>{eq.descripcion}</Text>
-                  <View style={s.badge}>
-                    <Text style={s.badgeTxt}>×{eq.cantidad}</Text>
-                  </View>
-                </View>
-                {(eq.montaje || eq.proveedor) && (
-                  <View style={s.notaRow}>
-                    <Text style={[s.notaTxt, { color: GOLD }]}>
-                      {[eq.proveedor ? `Renta · ${eq.proveedor}` : null, eq.montaje].filter(Boolean).join('  ·  ')}
-                    </Text>
-                  </View>
-                )}
-                {eq.notas && (
-                  <View style={s.notaRow}>
-                    <Text style={s.notaTxt}>{eq.notas}</Text>
-                  </View>
-                )}
-                {(eq.accesorios ?? []).length > 0 && (
-                  <View style={s.accGrid}>
-                    {(eq.accesorios ?? []).map(acc => (
-                      <View key={acc.id} style={s.accItem}>
-                        <View style={s.accCheck} />
-                        <Text style={s.accTxt}>{acc.nombre}</Text>
-                        {acc.cantidad > 1 && <Text style={s.accQty}>×{acc.cantidad}</Text>}
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
+              <EquipoCargaCard
+                key={eq.id}
+                nombre={eq.descripcion}
+                cantidad={eq.cantidad}
+                etiqueta={eq.proveedor ? { texto: 'Renta', tono: 'ambar' } : null}
+                nota={eq.notas}
+                montaje={[eq.proveedor ? `Renta · ${eq.proveedor}` : null, eq.montaje].filter(Boolean).join('  ·  ') || null}
+                accesorios={eq.accesorios ?? []}
+              />
             ))}
           </>
         )}

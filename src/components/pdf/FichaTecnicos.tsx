@@ -11,6 +11,7 @@ import {
   transporteEmpresaTxt, transporteTieneDatos,
 } from "./PdfShared";
 import { BandaDisciplina, SeparadorPersonal } from "./BandaDisciplina";
+import { EquipoCargaCard, CategoriaCargaHead } from "./EquipoCargaPdf";
 import { rangoDisciplinas, seccionesPersonal } from "@/lib/orden-equipos";
 import { PersonalItem, ProveedorEvento } from "./FichaCoordinador";
 import { cadenaDeMando, parseOcupantesMando, parseReglasMando } from "@/lib/cadena-mando";
@@ -48,13 +49,6 @@ const s = StyleSheet.create({
   rolLabel: { fontSize: 7, color: "#777", textTransform: "uppercase", letterSpacing: 1, marginBottom: 4 },
   rolVal: { fontSize: 14, fontFamily: "Helvetica-Bold", color: C.blanco, marginBottom: 6 },
   rolCoord: { fontSize: 8, color: "#aaa" },
-  // Checklist rider
-  catHeader: { fontSize: 7.5, fontFamily: "Helvetica-Bold", color: C.grisMedio, textTransform: "uppercase", letterSpacing: 0.8, marginTop: 8, marginBottom: 4 },
-  checkRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: 5 },
-  checkBox: { width: 11, height: 11, borderWidth: 0.8, borderColor: C.grisMedio, borderStyle: "solid", marginRight: 8, marginTop: 1, borderRadius: 1, flexShrink: 0 },
-  checkText: { flex: 1, fontSize: 9, color: C.negro },
-  checkSub: { fontSize: 7.5, color: C.grisClaro },
-  checkMontaje: { fontSize: 7.5, color: C.dorado, marginTop: 1 },
   // Equipo de trabajo
   equipoRow: { flexDirection: "row", paddingVertical: 7, borderBottomWidth: 0.5, borderBottomColor: C.grisLinea, borderBottomStyle: "solid", alignItems: "center" },
   equipoNombre: { flex: 1, fontSize: 10, fontFamily: "Helvetica-Bold", color: C.negro },
@@ -281,36 +275,35 @@ export function FichaTecnicos({ data }: { data: FichaTecnicosData }) {
             {gruposPropios.map(({ categoria: cat, items, disciplina, abreDisciplina }, gi) => (
               <View key={cat}>
                 {abreDisciplina && <BandaDisciplina disciplina={disciplina} primera={gi === 0} />}
-                <Text style={s.catHeader}>{cat}</Text>
+                {/* Misma tarjeta que la Lista de carga (pdf/EquipoCargaPdf) */}
+                <CategoriaCargaHead nombre={cat} />
                 {items.map((e, i) => (
-                  <View key={i} style={s.checkRow} wrap={false}>
-                    <View style={s.checkBox} />
-                    {e.imagenUrl ? (
-                      <Image src={e.imagenUrl} style={{ width: 24, height: 24, marginRight: 4, objectFit: "contain" }} />
-                    ) : null}
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.checkText}>
-                        {e.cantidad}x {e.descripcion}
-                        {e.marca ? <Text style={s.checkSub}> — {e.marca}</Text> : null}
-                      </Text>
-                      {e.montaje ? <Text style={s.checkMontaje}>{e.montaje}</Text> : null}
-                    </View>
-                  </View>
+                  <EquipoCargaCard
+                    key={i}
+                    nombre={[e.marca, e.modelo].filter(Boolean).join(" ") || e.descripcion}
+                    descripcion={e.descripcion}
+                    cantidad={e.cantidad}
+                    imagenUrl={e.imagenUrl}
+                    nota={e.notas}
+                    montaje={e.montaje}
+                    accesorios={e.accesorios.map(a => ({ nombre: a.nombre, cantidad: a.cantidad, detalle: a.categoria }))}
+                  />
                 ))}
               </View>
             ))}
             {/* Equipos externos como subrenta */}
             {equiposExternos.length > 0 && (
-              <View>
-                <Text style={s.catHeader}>Subrenta — Confirmar llegada con proveedor</Text>
+              <View style={{ marginTop: 8 }}>
+                <CategoriaCargaHead nombre="Subrenta — Confirmar llegada con proveedor" />
                 {equiposExternos.map((e, i) => (
-                  <View key={i} style={s.checkRow} wrap={false}>
-                    <View style={s.checkBox} />
-                    <Text style={s.checkText}>
-                      {e.cantidad}x {e.descripcion}
-                      <Text style={{ color: C.dorado }}> (Subrenta{e.proveedor ? ` — ${e.proveedor}` : ""})</Text>
-                    </Text>
-                  </View>
+                  <EquipoCargaCard
+                    key={i}
+                    nombre={[e.marca, e.modelo].filter(Boolean).join(" ") || e.descripcion}
+                    descripcion={e.descripcion}
+                    cantidad={e.cantidad}
+                    etiqueta={{ texto: "Subrenta", tono: "ambar" }}
+                    montaje={e.proveedor ? `Proveedor: ${e.proveedor}` : null}
+                  />
                 ))}
               </View>
             )}

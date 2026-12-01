@@ -228,11 +228,38 @@ export function Chip({
 }
 
 /** Badge dorado de cantidad — el ×N de las tarjetas del rider. */
+export function unidades(n: number) {
+  return `${n} ${n === 1 ? "unidad" : "unidades"}`;
+}
+
+/** Misma lectura que en los PDF de carga: "Cantidad: 4 unidades", pegada al nombre. */
 export function Cantidad({ n }: { n: number }) {
   return (
-    <span className="shrink-0 px-2 py-0.5 rounded-full border border-[#9A7A3F] bg-[#f8f8f8] text-[#9A7A3F] text-[11px] font-bold tabular-nums">
-      ×{n}
+    <span className="inline-block px-1.5 py-0.5 rounded bg-[#f0f0f0] text-[#555] text-[11.5px] leading-tight">
+      Cantidad: <b className="text-[#0d0d0d] tabular-nums">{unidades(n)}</b>
     </span>
+  );
+}
+
+/** Accesorio de un equipo: casilla, nombre en tinta oscura y su cantidad junto al nombre. */
+export function Accesorios({ items }: { items: { nombre: string; cantidad: number }[] }) {
+  return (
+    <div className="px-2 pt-2 pb-1 bg-[#f7f7f7] border-t border-[#e8e8e8]">
+      <p className="px-0.5 mb-1.5 text-[#7a7a7a] text-[9.5px] font-bold uppercase tracking-[0.12em]">Accesorios</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pb-1">
+        {items.map((a, j) => (
+          <div key={j} className="flex items-start gap-2 bg-white border border-[#e4e4e4] rounded px-2 py-1.5 min-w-0">
+            <span className="mt-[6px] w-1.5 h-1.5 shrink-0 rounded-full bg-[#111]" />
+            <p className="min-w-0 text-[#2a2a2a] text-[12px] leading-snug">
+              {a.nombre}
+              <span className="ml-2 text-[#7a7a7a] text-[11px] whitespace-nowrap">
+                Cantidad: <b className="text-[#0d0d0d] tabular-nums">{unidades(a.cantidad)}</b>
+              </span>
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
