@@ -16,8 +16,13 @@ function parseEtiquetas(etiquetas: string | null): string[] {
   }
 }
 
-// Explicit SELECT — avoids selecting proyectoEventoId which may not exist in DB yet
+// Explicit SELECT
 const SELECT = {
+  proyectoEventoId: true,
+  proyectoEvento:  { select: { id: true, nombre: true, fechaEvento: true } },
+  trato:           { select: { id: true, nombreEvento: true, cliente: { select: { nombre: true } } } },
+  proyectoInternoId: true,
+  proyectoInterno: { select: { id: true, nombre: true, area: true } },
   id: true,
   titulo: true,
   descripcion: true,
@@ -194,6 +199,33 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       data.faseInternaId = null;
       data.giraId = null;
       data.giraShowId = null;
+    }
+
+    // Ligar a una entidad (Evento / Proyecto de empresa / Oportunidad): exige el id
+    // de la entidad destino y desliga cualquier otro vínculo, para que la tarea
+    // pertenezca a UN solo origen y Operaciones la agrupe ahí.
+    const VINCULO: Record<string, "proyectoEventoId" | "proyectoInternoId" | "tratoId"> = {
+      EVENTO: "proyectoEventoId", PROYECTO: "proyectoInternoId", TRATO: "tratoId",
+    };
+    const campo = VINCULO[nuevoTipo];
+    if (campo) {
+      const destinoId = typeof body[campo] === "string" ? body[campo] : null;
+      if (!destinoId) {
+        return NextResponse.json({ error: "Elige a qué pertenece la tarea." }, { status: 400 });
+      }
+      const existe =
+        campo === "proyectoEventoId" ? await prisma.proyecto.findUnique({ where: { id: destinoId }, select: { id: true } })
+        : campo === "proyectoInternoId" ? await prisma.proyectoInterno.findUnique({ where: { id: destinoId }, select: { id: true } })
+        : await prisma.trato.findUnique({ where: { id: destinoId }, select: { id: true } });
+      if (!existe) return NextResponse.json({ error: "No se encontró el destino elegido." }, { status: 404 });
+      data.tratoId = null;
+      data.proyectoEventoId = null;
+      data.proyectoInternoId = null;
+      data.faseInternaId = null;
+      data.giraId = null;
+      data.giraShowId = null;
+      data.clienteId = null;
+      data[campo] = destinoId;
     }
   }
 

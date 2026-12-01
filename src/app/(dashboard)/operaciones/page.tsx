@@ -815,10 +815,33 @@ export default function OperacionesPage() {
           toast.error(d.error ?? "No se pudo guardar el cambio");
           return;
         }
+        const ligo = "tipoOrigen" in patch && ["EVENTO", "PROYECTO", "TRATO"].includes(patch.tipoOrigen as string);
+        const saved = ("recurrencia" in patch || ligo)
+          ? (await res.json().catch(() => ({ tarea: null }))).tarea
+          : null;
+        // Al ligarla a un evento / proyecto de empresa / oportunidad, la tarea se
+        // reagrupa bajo su nuevo origen: reflejar los vínculos que devolvió el server.
+        if (ligo && saved) {
+          const setVinculo = (arr: TareaItem[]) => arr.map(t => t.id === id ? {
+            ...t, tipoOrigen: saved.tipoOrigen,
+            trato: saved.trato ?? null, proyectoEvento: saved.proyectoEvento ?? null,
+            proyectoInterno: saved.proyectoInterno ?? null, gira: null,
+          } : t);
+          setTareas(setVinculo);
+          setProyectoDetalle(prev => prev ? {
+            ...prev, tareas: setVinculo(prev.tareas),
+            secciones: prev.secciones.map(s => ({ ...s, tareas: setVinculo(s.tareas) })),
+          } : null);
+          aplicarEnGrupos(setVinculo);
+          setSelectedTask(prev => prev && prev.id === id ? {
+            ...prev, tipoOrigen: saved.tipoOrigen,
+            trato: saved.trato ?? null, proyectoEvento: saved.proyectoEvento ?? null,
+            proyectoInterno: saved.proyectoInterno ?? null,
+          } : prev);
+        }
         // Al cambiar la recurrencia el server recalcula la próxima `fecha`.
         // Reflejarla (el orden por cercanía y los colores dependen de `fecha`).
         if ("recurrencia" in patch) {
-          const { tarea: saved } = await res.json().catch(() => ({ tarea: null }));
           if (saved) {
             const setFecha = (arr: TareaItem[]) =>
               arr.map(t => t.id === id ? { ...t, fecha: saved.fecha, recurrencia: saved.recurrencia } : t);

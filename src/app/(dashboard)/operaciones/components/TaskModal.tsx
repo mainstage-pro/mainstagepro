@@ -4,7 +4,7 @@ import DatePicker from "@/components/ui/DatePicker";
 import RecurrenciaPicker from "./RecurrenciaPicker";
 import QuickAdd from "./QuickAdd";
 import TaskItem, { type TareaItem, formatFecha } from "./TaskItem";
-import { Combobox } from "@/components/Combobox";
+import { Combobox, type ComboboxOption } from "@/components/Combobox";
 import { useToast } from "@/components/Toast";
 import { Link2, Camera, Paperclip, FileText, ExternalLink, ChevronDown, ChevronRight, ShieldCheck, ClipboardCheck, AlertTriangle } from "lucide-react";
 import AccesoDirectoField from "./AccesoDirectoField";
@@ -20,6 +20,24 @@ const TIPO_ORIGEN: Record<string, { label: string; color: string; bg: string; bo
   CLIENTE:  { label: "Cliente",  color: "#f472b6", bg: "rgba(244,114,182,0.12)", border: "rgba(244,114,182,0.35)" },
   GIRA:     { label: "Gira",     color: "#c084fc", bg: "rgba(192,132,252,0.12)", border: "rgba(192,132,252,0.35)" },
 };
+
+// ── Ligar la tarea a una entidad (convierte una tarea normal en derivada) ──
+type TipoLigable = "EVENTO" | "PROYECTO" | "TRATO";
+const TIPOS_LIGABLES: { tipo: TipoLigable; label: string; placeholder: string }[] = [
+  { tipo: "EVENTO",   label: "Evento",      placeholder: "Buscar proyecto de evento…" },
+  { tipo: "PROYECTO", label: "Proyecto",    placeholder: "Buscar proyecto de empresa…" },
+  { tipo: "TRATO",    label: "Oportunidad", placeholder: "Buscar oportunidad de venta…" },
+];
+interface OpcionesLigar {
+  eventosPorMes: { eventos: { id: string; nombre: string; cliente: string | null; fechaEvento: string; vigente: boolean }[] }[];
+  proyectosInternos: { id: string; nombre: string }[];
+  tratos: { id: string; nombre: string; cliente: string | null; fechaEvento: string | null; vigente: boolean }[];
+}
+function etiquetaFuente(nombre: string, cliente: string | null, fechaIso: string | null): string {
+  const d = fechaIso ? new Date(fechaIso) : null;
+  const f = d && !isNaN(d.getTime()) ? d.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" }) : "";
+  return [nombre, cliente, f].filter(Boolean).join(" · ");
+}
 
 // Etiquetas legibles del tipo de evidencia (para la vista de solo lectura de no-admins).
 const EVIDENCIA_LABEL: Record<string, string> = {
@@ -82,6 +100,10 @@ export interface TareaDetalle {
   seccion: { id: string; nombre: string } | null;
   carpeta: { id: string; nombre: string } | null;
   iniciativa: { id: string; nombre: string; color: string | null } | null;
+  // Vínculo real de la tarea (evento / proyecto de empresa / oportunidad)
+  proyectoEvento?: { id: string; nombre: string } | null;
+  proyectoInterno?: { id: string; nombre: string } | null;
+  trato?: { id: string; nombreEvento: string | null; cliente?: { nombre: string } | null } | null;
   subtareas: Subtarea[];
   comentarios: Comentario[];
   archivos: Archivo[];
@@ -283,6 +305,21 @@ export default function TaskModal({
   const [archivosCorreccionNuevos, setArchivosCorreccionNuevos] = useState<File[]>([]);
   const [guardandoCorreccion, setGuardandoCorreccion] = useState(false);
 
+  // ── Ligar a evento / proyecto de empresa / oportunidad ──
+  const [ligando, setLigando] = useState<TipoLigable | null>(null);
+  const [vinculoNombre, setVinculoNombre] = useState<string | null>(null);
+  const [opcionesLigar, setOpcionesLigar] = useState<OpcionesLigar | null>(null);
+  const [cargandoOpciones, setCargandoOpciones] = useState(false);
+  useEffect(() => {
+    setLigando(null);
+    setVinculoNombre(
+      tarea?.proyectoEvento?.nombre
+      ?? tarea?.proyectoInterno?.nombre
+      ?? (tarea?.trato ? (tarea.trato.nombreEvento || tarea.trato.cliente?.nombre || "Oportunidad") : null)
+      ?? null,
+    );
+  }, [tarea?.id, tarea?.proyectoEvento?.nombre, tarea?.proyectoInterno?.nombre, tarea?.trato]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function iniciarCorreccion(h: HistorialEvidenciaEntry) {
     setCorrigiendoAt(h.completadaAt);
     setNotaCorreccion(h.evidenciaNota ?? "");
@@ -319,6 +356,22 @@ export default function TaskModal({
   }
 
   if (!tarea && !loading) return null;
+
+  // Opciones para ligar: `todas` permite buscar en el histórico, `idle` muestra en
+  // reposo solo lo vigente (mismo criterio que "Nueva tarea").
+  const opcionesPorTipo: Record<TipoLigable, (ComboboxOption & { nombre: string; vigente: boolean })[]> = {
+    EVENTO: (opcionesLigar?.eventosPorMes ?? []).flatMap(g => g.eventos.map(ev => ({
+      value: ev.id, nombre: ev.nombre, vigente: ev.vigente,
+      label: etiquetaFuente(ev.nombre, ev.cliente, ev.fechaEvento),
+    }))),
+    PROYECTO: (opcionesLigar?.proyectosInternos ?? []).map(p => ({
+      value: p.id, nombre: p.nombre, vigente: true, label: p.nombre,
+    })),
+    TRATO: (opcionesLigar?.tratos ?? []).map(t => ({
+      value: t.id, nombre: t.nombre, vigente: t.vigente,
+      label: etiquetaFuente(t.nombre, t.cliente, t.fechaEvento),
+    })),
+  };
 
   async function handleSave() {
     if (!tarea) return;
@@ -431,8 +484,31 @@ export default function TaskModal({
   function cambiarTipoOrigen(next: string) {
     if (!tarea || next === tipoOrigen) return;
     setTipoOrigen(next);
+    setVinculoNombre(null);
+    setLigando(null);
     onSave(tarea.id, { tipoOrigen: next });
     toast.success(`Convertida a ${TIPO_ORIGEN[next]?.label ?? next}`);
+  }
+  // ── Ligar la tarea a un evento / proyecto de empresa / oportunidad ──
+  function abrirLigar(tipo: TipoLigable) {
+    setLigando(prev => prev === tipo ? null : tipo);
+    if (opcionesLigar || cargandoOpciones) return;
+    setCargandoOpciones(true);
+    fetch("/api/tareas/opciones")
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) setOpcionesLigar(d); else toast.error("No se pudieron cargar las opciones"); })
+      .catch(() => toast.error("Error de conexión"))
+      .finally(() => setCargandoOpciones(false));
+  }
+  function ligarA(tipo: TipoLigable, id: string) {
+    if (!tarea || !id) return;
+    const campo = tipo === "EVENTO" ? "proyectoEventoId" : tipo === "PROYECTO" ? "proyectoInternoId" : "tratoId";
+    const opt = opcionesPorTipo[tipo].find(o => o.value === id);
+    setTipoOrigen(tipo);
+    setVinculoNombre(opt?.nombre ?? null);
+    setLigando(null);
+    onSave(tarea.id, { tipoOrigen: tipo, [campo]: id });
+    toast.success(`Ligada a ${TIPO_ORIGEN[tipo].label.toLowerCase()}: ${opt?.nombre ?? ""}`);
   }
   // ── Acceso directo: persistir destino + texto ──
   function guardarAcceso(destino: string, texto: string) {
@@ -669,7 +745,7 @@ export default function TaskModal({
               <div className="flex flex-wrap items-center gap-1.5">
                 {/* Si está ligada a una entidad (Evento/Proyecto/Trato), se muestra
                     su tipo actual; convertirla a Tarea/Plan la desliga de la entidad. */}
-                {(tipoOrigen === "EVENTO" || tipoOrigen === "PROYECTO" || tipoOrigen === "TRATO" || tipoOrigen === "CLIENTE" || tipoOrigen === "GIRA") && TIPO_ORIGEN[tipoOrigen] && (
+                {(tipoOrigen === "CLIENTE" || tipoOrigen === "GIRA") && TIPO_ORIGEN[tipoOrigen] && (
                   <span className="inline-flex items-center text-[11px] font-semibold px-2 py-0.5 rounded-md select-none"
                     style={{
                       color: TIPO_ORIGEN[tipoOrigen].color,
@@ -697,7 +773,70 @@ export default function TaskModal({
                     </button>
                   );
                 })}
+                {/* Ligar a una entidad: convierte la tarea en tarea de evento,
+                    de proyecto de empresa o de oportunidad de venta. */}
+                {puedeConfigurar && TIPOS_LIGABLES.map(({ tipo }) => {
+                  const activo = tipoOrigen === tipo;
+                  const abierto = ligando === tipo;
+                  const cfg = TIPO_ORIGEN[tipo];
+                  return (
+                    <button
+                      key={tipo}
+                      type="button"
+                      onClick={() => abrirLigar(tipo)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md transition-all max-w-[260px]"
+                      style={activo || abierto
+                        ? { color: cfg.color, backgroundColor: cfg.bg, border: `1px solid ${cfg.border}` }
+                        : { color: "#555", backgroundColor: "transparent", border: "1px solid #1f1f1f" }}
+                      title={activo ? "Cambiar a qué pertenece" : `Convertir en tarea de ${cfg.label.toLowerCase()}`}
+                    >
+                      <span>{cfg.label}</span>
+                      {activo && vinculoNombre && (
+                        <span className="font-normal truncate">· {vinculoNombre}</span>
+                      )}
+                    </button>
+                  );
+                })}
+                {!puedeConfigurar && (tipoOrigen === "EVENTO" || tipoOrigen === "PROYECTO" || tipoOrigen === "TRATO") && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md select-none max-w-[260px]"
+                    style={{
+                      color: TIPO_ORIGEN[tipoOrigen].color,
+                      backgroundColor: TIPO_ORIGEN[tipoOrigen].bg,
+                      border: `1px solid ${TIPO_ORIGEN[tipoOrigen].border}`,
+                    }}>
+                    <span>{TIPO_ORIGEN[tipoOrigen].label}</span>
+                    {vinculoNombre && <span className="font-normal truncate">· {vinculoNombre}</span>}
+                  </span>
+                )}
               </div>
+
+              {ligando && (() => {
+                const def = TIPOS_LIGABLES.find(d => d.tipo === ligando)!;
+                const todas = opcionesPorTipo[ligando];
+                const idle = todas.filter(o => o.vigente);
+                return (
+                  <div className="rounded-lg border border-[#1e1e1e] bg-[#0f0f0f] p-2.5 space-y-1.5">
+                    <p className="text-[10px] text-[#555] uppercase tracking-widest font-semibold">
+                      Convertir en tarea de {TIPO_ORIGEN[ligando].label.toLowerCase()}
+                    </p>
+                    {cargandoOpciones && !opcionesLigar ? (
+                      <p className="text-[12px] text-[#555]">Cargando…</p>
+                    ) : (
+                      <Combobox
+                        value=""
+                        onChange={id => ligarA(ligando, id)}
+                        options={todas.map(({ value, label }) => ({ value, label }))}
+                        idleOptions={idle.map(({ value, label }) => ({ value, label }))}
+                        placeholder={def.placeholder}
+                        className="w-full bg-[#0d0d0d] border border-[#1e1e1e] rounded-lg px-3 py-2 text-[13px] text-white focus:outline-none focus:border-[#B3985B]/40"
+                      />
+                    )}
+                    <p className="text-[10px] text-[#444]">
+                      La tarea deja su vínculo anterior y pasa a vivir en {ligando === "EVENTO" ? "el evento" : ligando === "PROYECTO" ? "el proyecto de empresa" : "la oportunidad"} que elijas.
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Title */}
               <textarea
