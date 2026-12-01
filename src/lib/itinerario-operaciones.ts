@@ -8,6 +8,7 @@
  * no tenga hora capturada— para que los huecos sean visibles en el itinerario general.
  */
 import { diasEvento, horarioDeDia, fechaISOaDia } from "./fechas-evento";
+import { lugarLlamadoDe } from "./lugar-llamado";
 import { horariosResumen, type ProyectoCronologia, type BloqueTiempo } from "./cronologia-evento";
 
 export type CategoriaCheckpoint = "MONTAJE" | "EVENTO" | "DESMONTAJE";
@@ -284,7 +285,7 @@ export function checkpointsDeProyecto(p: ProyectoCronologia, bloques: BloqueTiem
   const bloqueMontaje = [
     checkpoint(fechaDe("llamado", fechaMontaje), "MONTAJE", "Llamado", 0, {
       hora: h.llamadoBodega,
-      nota: p.lugarLlamado,
+      nota: lugarLlamadoDe(p.lugarLlamado),
       notaEditable: notas.llamado,
       campo: "llamado",
     }),

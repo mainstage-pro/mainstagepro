@@ -59,6 +59,7 @@ import { preguntasAlCliente, textoSolicitud } from "@/lib/solicitud-cliente";
 import { cadenaDeMando, parseOcupantesMando, parseReglasMando, serializarMando, type ClaveOcupable, type OcupanteMando, type ReglasMando } from "@/lib/cadena-mando";
 import { PanelCadenaMando } from "@/components/proyectos/PanelCadenaMando";
 import { getEquipoDisplayName } from "@/lib/equipoNombre";
+import { LUGAR_LLAMADO_BODEGA } from "@/lib/lugar-llamado";
 import { normalizarAmPm, fmt24to12 } from "@/lib/hora";
 import { coincide } from "@/lib/buscar";
 
@@ -617,6 +618,36 @@ function Campo({ label, value, field, onSave, type = "text", multiline = false, 
         <input type={type} value={val} placeholder={placeholder} className={inputCls + " placeholder-gray-700"}
           onChange={e => { setVal(e.target.value); setDirty(true); }}
           onBlur={handleBlur} />
+      )}
+    </div>
+  );
+}
+
+// Por defecto el llamado es en la bodega (lugarLlamado vacío); "Otro lugar"
+// abre un campo libre. Un texto viejo "Bodega…" cuenta como bodega.
+function CampoLugarLlamado({ value, onSave }: { value: string | null; onSave: (f: string, v: string) => void }) {
+  const esBodegaGuardada = !value?.trim() || /^bodega( mainstage)?$/i.test(value.trim());
+  const [otroAbierto, setOtro] = useState(false);
+  const otro = otroAbierto || !esBodegaGuardada;
+  const pill = (activo: boolean) =>
+    `px-3 py-1.5 rounded-lg text-xs border transition-colors ${activo
+      ? "bg-[#B3985B]/15 border-[#B3985B] text-[#B3985B]"
+      : "bg-[#1a1a1a] border-[#2a2a2a] text-gray-400 hover:border-[#444]"}`;
+  return (
+    <div>
+      <p className="text-gray-500 text-xs mb-1">Lugar de llamado</p>
+      <div className="flex gap-2 mb-2">
+        <button type="button" className={pill(!otro)}
+          onClick={() => { setOtro(false); if (value) onSave("lugarLlamado", ""); }}>
+          {LUGAR_LLAMADO_BODEGA}
+        </button>
+        <button type="button" className={pill(otro)} onClick={() => setOtro(true)}>
+          Otro lugar
+        </button>
+      </div>
+      {otro && (
+        <Campo label="Lugar de llamado" noLabel placeholder="¿Dónde es el llamado?"
+          value={esBodegaGuardada ? null : value} field="lugarLlamado" onSave={onSave} />
       )}
     </div>
   );
@@ -4685,25 +4716,6 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                     <Campo label="Encargado del lugar" noLabel value={proyecto.encargadoLugar} field="encargadoLugar" onSave={guardarCampo} />
                   </div>
                   <Campo label="Contacto del lugar" value={proyecto.encargadoLugarContacto} field="encargadoLugarContacto" onSave={guardarCampo} />
-                  {/* Con quién se entiende el coordinador el día del evento. Nadie
-                      más del equipo trata con él: por eso tiene que estar por escrito. */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="text-gray-500 text-xs">Encargado del cliente</p>
-                      <button
-                        onClick={async () => {
-                          await guardarCampo("encargadoCliente", proyecto.cliente.nombre);
-                          if (proyecto.cliente.telefono) await guardarCampo("encargadoClienteContacto", proyecto.cliente.telefono);
-                        }}
-                        className="text-[10px] text-[#B3985B]/70 hover:text-[#B3985B] transition-colors"
-                        title="Usar datos del cliente"
-                      >
-                        → usar cliente
-                      </button>
-                    </div>
-                    <Campo label="Encargado del cliente" noLabel value={proyecto.encargadoCliente} field="encargadoCliente" onSave={guardarCampo} />
-                  </div>
-                  <Campo label="Contacto del cliente" value={proyecto.encargadoClienteContacto} field="encargadoClienteContacto" onSave={guardarCampo} />
                   <Campo label="Fecha del evento" value={proyecto.fechaEvento?.substring(0, 10) ?? null} field="fechaEvento" type="date" onSave={guardarCampo} />
                   <div className="col-span-2 rounded-lg border border-[#1e1e1e] bg-[#141414] p-3">
                     <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
@@ -4864,7 +4876,7 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                   </div>
                   {/* ── Lugar de llamado ── */}
                   <div className="col-span-2">
-                    <Campo label="Lugar de llamado" value={proyecto.lugarLlamado} field="lugarLlamado" onSave={guardarCampo} />
+                    <CampoLugarLlamado value={proyecto.lugarLlamado} onSave={guardarCampo} />
                   </div>
                   {/* ── Secuencia del día de montaje ── */}
                   <HourPicker label="Hora salida bodega" value={proyecto.horaSalidaBodega} field="horaSalidaBodega" onSave={guardarCampo} />
@@ -4968,23 +4980,6 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                       className="w-full bg-[#0a0a0a] border border-[#2a2a2a] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B] hover:border-[#444] transition-colors"
                     />
                   </div>
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="text-gray-500 text-xs">Encargado del cliente</p>
-                      <button
-                        onClick={async () => {
-                          await guardarCampo("encargadoCliente", proyecto.cliente.nombre);
-                          if (proyecto.cliente.telefono) await guardarCampo("encargadoClienteContacto", proyecto.cliente.telefono);
-                        }}
-                        className="text-[10px] text-[#B3985B]/70 hover:text-[#B3985B] transition-colors"
-                        title="Usar datos del cliente"
-                      >
-                        → usar cliente
-                      </button>
-                    </div>
-                    <Campo label="Encargado del cliente" noLabel value={proyecto.encargadoCliente} field="encargadoCliente" onSave={guardarCampo} />
-                  </div>
-                  <Campo label="Contacto del cliente" value={proyecto.encargadoClienteContacto} field="encargadoClienteContacto" onSave={guardarCampo} />
                   <div className="col-span-2">
                     <Campo label="Indicaciones para el cliente" value={proyecto.indicacionesCliente} field="indicacionesCliente" type="textarea" onSave={guardarCampo} />
                   </div>

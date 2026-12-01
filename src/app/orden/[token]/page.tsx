@@ -9,6 +9,7 @@ import {
   PorConfirmar, SERVICIO_LABEL, Sec, Telefono, etiqueta, fechaCorta, fechaLarga, hora12, horaCorta, mismoDia,
 } from "./ui";
 import { fmtRango } from "@/lib/hora";
+import { lugarLlamadoDe } from "@/lib/lugar-llamado";
 import {
   PASE_LABEL, RUTA_PASE, TIPOS_PASE, paseVisible, siguientePase, type SiguientePase,
 } from "@/lib/control-carga";
@@ -162,7 +163,7 @@ export default function OrdenPage() {
           ].filter(Boolean).join(" · ")}
         />
         <KV label="Hora de salida" fuerte valor={hora12(o.horaSalidaBodega)} />
-        <KV label="Punto de reunión" full valor={o.lugarLlamado || o.puntoSalidaBodega} />
+        <KV label="Punto de reunión" full valor={o.lugarLlamado || o.puntoSalidaBodega || lugarLlamadoDe(null)} />
         <KV label="Chofer" fuerte valor={o.choferNombre} />
       </KVGrid>
       {o.transportes.length > 0 && (

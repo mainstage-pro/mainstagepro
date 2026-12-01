@@ -15,6 +15,7 @@
  */
 import { diasEvento, horarioDeDia, fechaISOaDia } from "./fechas-evento";
 import { fmt24to12, parseHora } from "./hora";
+import { lugarLlamadoDe } from "./lugar-llamado";
 
 /** Tipos de fila de `ProyectoBloqueTiempo`. Cada documento filtra por estos. */
 export const TIPOS_BLOQUE = ["MONTAJE", "SOUNDCHECK", "PROGRAMA", "PROVEEDOR", "DESMONTAJE"] as const;
@@ -335,7 +336,7 @@ export function derivadosLogistica(
         hora: h.llamadoBodega ?? "Por definir",
         // Solo mostramos la fecha del llamado si el montaje es día aparte (contexto distinto al día del evento).
         fecha: diaAparte ? fechaCorta(llamadoFecha ?? montajeFecha) : null,
-        nota: p.lugarLlamado,
+        nota: lugarLlamadoDe(p.lugarLlamado),
         tipo: "MONTAJE",
         momento: "llamadoBodega",
       });
@@ -489,7 +490,7 @@ export function construirCronologia(
       items.push(...itemsMontaje);
     }
     if (conLogistica && interno && h.llamado) {
-      items.push({ label: "Llamado", hora: h.llamado, fecha: null, nota: p.lugarLlamado, tipo: "MONTAJE", momento: "llamadoBodega", origen: "RESUMEN" });
+      items.push({ label: "Llamado", hora: h.llamado, fecha: null, nota: lugarLlamadoDe(p.lugarLlamado), tipo: "MONTAJE", momento: "llamadoBodega", origen: "RESUMEN" });
     }
     if (conLogistica && interno && i > 0 && h.aplicaMontaje && h.montaje) {
       items.push({ label: "Montaje", hora: h.montaje, fecha: null, nota: p.lugarEvento, tipo: "MONTAJE", origen: "RESUMEN" });
