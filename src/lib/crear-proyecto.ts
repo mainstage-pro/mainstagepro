@@ -92,7 +92,11 @@ export async function crearProyectoDesdeCotizacion(
 ): Promise<{ id: string; numeroProyecto: string; yaExistia: boolean }> {
   const cot = await tx.cotizacion.findUnique({
     where: { id: cotizacionId },
-    include: { trato: true, cliente: true, lineas: true, proyecto: { select: { id: true, numeroProyecto: true } } },
+    include: {
+      trato: true, cliente: true, lineas: true,
+      proyecto: { select: { id: true, numeroProyecto: true } },
+      venue: { select: { direccion: true, linkMaps: true } },
+    },
   });
 
   if (!cot) throw new Error(`Cotización ${cotizacionId} no encontrada`);
@@ -169,6 +173,10 @@ export async function crearProyectoDesdeCotizacion(
       // Servicio de varios días: heredar las fechas explícitas del descubrimiento (día 1 = fechaEvento).
       fechasEvento: cot.trato?.fechasEvento ?? null,
       lugarEvento: cot.lugarEvento,
+      // El venue del catálogo baja con su dirección y su link de Google Maps.
+      venueId: cot.venueId ?? null,
+      direccionVenue: cot.venue?.direccion ?? null,
+      linkMaps: cot.venue?.linkMaps ?? null,
       descripcionGeneral: cot.observaciones,
       horaInicioEvento: cot.horaInicioEvento ?? cot.trato?.horaInicioEvento ?? null,
       horaFinEvento: cot.horaFinEvento ?? cot.trato?.horaFinEvento ?? null,

@@ -1,5 +1,6 @@
 "use client";
 
+import BotonesMaps from "@/components/ui/BotonesMaps";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import MomentosAncla from "@/components/giras/MomentosAncla";
@@ -432,20 +433,14 @@ export default function ShowResumenClient({
                   </div>
                 )}
 
-                {(venue.riderCasaUrl || venue.linkMaps) && (
-                  <div className="flex flex-wrap gap-2">
-                    {venue.riderCasaUrl && (
-                      <a href={venue.riderCasaUrl} target="_blank" rel="noopener noreferrer" className="ms-btn-secondary">
-                        Rider de la casa
-                      </a>
-                    )}
-                    {venue.linkMaps && (
-                      <a href={venue.linkMaps} target="_blank" rel="noopener noreferrer" className="ms-btn-secondary">
-                        Ubicación en mapas
-                      </a>
-                    )}
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {venue.riderCasaUrl && (
+                    <a href={venue.riderCasaUrl} target="_blank" rel="noopener noreferrer" className="ms-btn-secondary">
+                      Rider de la casa
+                    </a>
+                  )}
+                  <BotonesMaps nombre={venue.nombre} direccion={venue.direccion} ciudad={venue.ciudad} linkMaps={venue.linkMaps} />
+                </div>
 
                 {fichaVacia && (
                   <p className="ms-meta">

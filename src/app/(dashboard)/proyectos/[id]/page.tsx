@@ -14,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import TimePicker from "@/components/ui/TimePicker";
 import HoraInput from "@/components/ui/HoraInput";
+import BotonesMaps from "@/components/ui/BotonesMaps";
 import VenuePicker from "@/components/ui/VenuePicker";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/Confirm";
@@ -661,7 +662,16 @@ function CampoVenue({ label, value, venueId, onSave }: { label: string; value: s
       <VenuePicker
         value={value ?? ""}
         venueId={venueId}
-        onChange={(nombre, id) => onSave("lugarEvento", nombre, { venueId: id })}
+        onChange={(nombre, id, venue) =>
+          onSave("lugarEvento", nombre, {
+            venueId: id,
+            // Elegir otro venue trae su dirección y su link de Maps del catálogo
+            // (siguen editables abajo, en "Información del venue").
+            ...(venue && id !== venueId
+              ? { direccionVenue: venue.direccion ?? null, linkMaps: venue.linkMaps ?? null }
+              : {}),
+          })
+        }
       />
     </div>
   );
@@ -4647,6 +4657,7 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                   </div>
                   <div className="col-span-2">
                     <Campo label="Link de Google Maps" value={proyecto.linkMaps} field="linkMaps" onSave={guardarCampo} />
+                    <BotonesMaps className="mt-2" nombre={proyecto.lugarEvento} direccion={proyecto.direccionVenue} linkMaps={proyecto.linkMaps} />
                   </div>
                   <div className="col-span-2">
                     <Campo label="Indicaciones de acceso" value={proyecto.indicacionesAcceso} field="indicacionesAcceso" type="textarea" onSave={guardarCampo} />

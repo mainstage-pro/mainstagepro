@@ -8,6 +8,8 @@ import { upload } from "@vercel/blob/client";
 import { Landmark, Users, Ruler, Zap, Phone, Volume2, Clock, Wrench, Merge } from "lucide-react";
 import { VENUE_TIPOS, etiquetaTipoVenue } from "@/lib/venues";
 import VenueInventarioPanel from "./VenueInventarioPanel";
+import BuscadorGoogle from "@/components/ui/BuscadorGoogle";
+import BotonesMaps from "@/components/ui/BotonesMaps";
 
 interface Venue {
   id: string;
@@ -479,10 +481,11 @@ export default function VenuesPage() {
                 {isExpanded && (
                   <div className="border-t border-[#1a1a1a] px-4 py-4 space-y-4">
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                      {v.linkMaps && (
+                      {(v.linkMaps || v.direccion) && (
                         <div>
-                          <p className="text-gray-500 text-xs mb-0.5">Ubicación</p>
-                          <a href={v.linkMaps} target="_blank" rel="noopener noreferrer" className="text-[#B3985B] text-sm hover:underline">Abrir en Maps →</a>
+                          <p className="text-gray-500 text-xs mb-1">Ubicación</p>
+                          {v.direccion && <p className="text-white text-sm mb-1.5">{v.direccion}</p>}
+                          <BotonesMaps nombre={v.nombre} direccion={v.direccion} ciudad={v.ciudad} linkMaps={v.linkMaps} />
                         </div>
                       )}
                       {v.contacto && (
@@ -634,6 +637,23 @@ export default function VenuesPage() {
               <div>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Información básica</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="text-xs text-gray-400 block mb-1">Buscar en Google Maps</label>
+                    <BuscadorGoogle
+                      placeholder="Escribe el nombre del lugar y elígelo de Google…"
+                      onSelect={(l) => setForm(p => ({
+                        ...p,
+                        // Al editar se respeta el nombre canónico del catálogo.
+                        nombre: editing && p.nombre ? p.nombre : (l.nombre || p.nombre),
+                        direccion: l.direccion ?? p.direccion,
+                        ciudad: l.ciudad ?? p.ciudad,
+                        estado: l.estado ?? p.estado,
+                        linkMaps: l.linkMaps,
+                        telefonoContacto: p.telefonoContacto || l.telefono || "",
+                      }))}
+                    />
+                    <p className="text-[10px] text-gray-600 mt-1">Llena dirección, ciudad, estado, teléfono y link de Maps. Puedes corregir lo que haga falta abajo.</p>
+                  </div>
                   <div className="md:col-span-2">
                     <label className="text-xs text-gray-400 block mb-1">Nombre del venue *</label>
                     <input value={form.nombre} onChange={e => setForm(p => ({ ...p, nombre: e.target.value }))}

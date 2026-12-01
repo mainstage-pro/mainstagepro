@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Users, Zap, Volume2, Clock, MapPin, Plus, X, Check } from "lucide-react";
 import { VENUE_TIPOS, etiquetaTipoVenue } from "@/lib/venues";
+import BuscadorGoogle from "./BuscadorGoogle";
 
 export interface VenueOption {
   id: string;
@@ -11,6 +12,7 @@ export interface VenueOption {
   direccion: string | null;
   ciudad: string | null;
   estado: string | null;
+  linkMaps?: string | null;
   capacidadPersonas: number | null;
   voltajeDisponible: string | null;
   amperajeTotal: number | null;
@@ -29,6 +31,8 @@ interface Props {
   label?: string;
 }
 
+const VACIO = { nombre: "", tipo: "SALON", ciudad: "", estado: "", direccion: "", linkMaps: "", telefono: "" };
+
 export default function VenuePicker({ value, venueId = null, onChange, placeholder = "Busca el venue en el catálogo…", className = "", label }: Props) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<VenueOption[]>([]);
@@ -37,7 +41,7 @@ export default function VenuePicker({ value, venueId = null, onChange, placehold
   const [creando, setCreando] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [nuevo, setNuevo] = useState({ nombre: "", tipo: "SALON", ciudad: "", estado: "", direccion: "" });
+  const [nuevo, setNuevo] = useState(VACIO);
   const ref = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -85,7 +89,7 @@ export default function VenuePicker({ value, venueId = null, onChange, placehold
   }
 
   function abrirAlta() {
-    setNuevo({ nombre: query.trim(), tipo: "SALON", ciudad: "", estado: "", direccion: "" });
+    setNuevo({ ...VACIO, nombre: query.trim() });
     setCreando(true);
     setError(null);
   }
@@ -104,6 +108,8 @@ export default function VenuePicker({ value, venueId = null, onChange, placehold
           ciudad: nuevo.ciudad.trim() || null,
           estado: nuevo.estado.trim() || null,
           direccion: nuevo.direccion.trim() || null,
+          linkMaps: nuevo.linkMaps.trim() || null,
+          telefonoContacto: nuevo.telefono.trim() || null,
         }),
       });
       const d = await res.json();
@@ -163,7 +169,21 @@ export default function VenuePicker({ value, venueId = null, onChange, placehold
           {creando ? (
             <div className="p-3 space-y-2">
               <p className="text-xs text-[#B3985B] font-medium">Registrar venue nuevo</p>
-              <input autoFocus value={nuevo.nombre} onChange={e => setNuevo(p => ({ ...p, nombre: e.target.value }))}
+              <BuscadorGoogle
+                inicial={nuevo.nombre}
+                autoFocus
+                placeholder="Búscalo en Google Maps para llenar todo…"
+                onSelect={(l) => setNuevo(p => ({
+                  ...p,
+                  nombre: l.nombre || p.nombre,
+                  ciudad: l.ciudad ?? p.ciudad,
+                  estado: l.estado ?? p.estado,
+                  direccion: l.direccion ?? p.direccion,
+                  linkMaps: l.linkMaps,
+                  telefono: l.telefono ?? p.telefono,
+                }))}
+              />
+              <input value={nuevo.nombre} onChange={e => setNuevo(p => ({ ...p, nombre: e.target.value }))}
                 placeholder="Nombre del venue *"
                 className="w-full bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]" />
               <select value={nuevo.tipo} onChange={e => setNuevo(p => ({ ...p, tipo: e.target.value }))}
@@ -178,6 +198,11 @@ export default function VenuePicker({ value, venueId = null, onChange, placehold
               </div>
               <input value={nuevo.direccion} onChange={e => setNuevo(p => ({ ...p, direccion: e.target.value }))} placeholder="Dirección"
                 className="w-full bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]" />
+              {nuevo.linkMaps && (
+                <p className="flex items-center gap-1 text-[11px] text-green-400/80">
+                  <Check strokeWidth={2} className="w-3 h-3" /> Ligado a Google Maps
+                </p>
+              )}
               {error && <p className="text-red-400 text-xs">{error}</p>}
               <div className="flex gap-2 pt-1">
                 <button type="button" onClick={crear} disabled={guardando}

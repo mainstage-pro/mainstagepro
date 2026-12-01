@@ -24,6 +24,8 @@ import {
   fmtMoneda,
   partirClaveRooming,
 } from "@/lib/giras";
+import BuscadorGoogle from "@/components/ui/BuscadorGoogle";
+import BotonesMaps from "@/components/ui/BotonesMaps";
 
 export interface RoomingFila {
   id: string;
@@ -464,6 +466,28 @@ export default function LogisticaClient({
         ) : (
           hotelesVisibles.map((h) => (
             <div key={h.id} className="ms-card p-4 space-y-3">
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex-1 min-w-[260px]">
+                  <label className="ms-label block mb-1">Buscar el hotel en Google Maps</label>
+                  <BuscadorGoogle
+                    placeholder="Nombre del hotel…"
+                    onSelect={(l) =>
+                      editarHotel(
+                        h.id,
+                        {
+                          hotelNombre: l.nombre || h.hotelNombre,
+                          ciudad: l.ciudad ?? h.ciudad,
+                          direccion: l.direccion ?? h.direccion,
+                          telefono: h.telefono || l.telefono,
+                          linkMaps: l.linkMaps,
+                        },
+                        true,
+                      )
+                    }
+                  />
+                </div>
+                <BotonesMaps nombre={h.hotelNombre} direccion={h.direccion} ciudad={h.ciudad} linkMaps={h.linkMaps} />
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
                   <label className="ms-label block mb-1">Hotel</label>

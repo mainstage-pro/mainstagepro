@@ -342,6 +342,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
             fechaEvento: trato.fechaEventoEstimada,
             lugarEvento: trato.lugarEstimado ?? null,
             venueId: trato.venueId ?? null,
+            ...(trato.venueId
+              ? await prisma.venue
+                  .findUnique({ where: { id: trato.venueId }, select: { direccion: true, linkMaps: true } })
+                  .then((v) => ({ direccionVenue: v?.direccion ?? null, linkMaps: v?.linkMaps ?? null }))
+              : {}),
           },
         });
       }
