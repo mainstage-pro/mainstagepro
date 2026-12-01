@@ -353,13 +353,59 @@ function VistaMes({ year, month, ahora, eventos, loading, esMesActual, diaSelecc
   const totalCeldas = Math.ceil((offset + diasEnMes) / 7) * 7;
   const eventosPanel = diaSeleccionado !== null ? eventos.filter(e => e.dia === diaSeleccionado) : null;
 
+  const tituloPanel = diaSeleccionado !== null
+    ? new Date(year, month, diaSeleccionado).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" })
+    : "Eventos del mes";
+
+  // La misma lista sirve de barra lateral (escritorio) y de recuadro bajo el calendario (móvil).
+  const panel = (movil: boolean) => (
+    <div className={movil ? "ms-table-wrapper" : "ms-table-wrapper sticky top-4"}>
+      <div className="px-4 py-3 border-b border-[#1a1a1a] flex items-center justify-between gap-2">
+        <p className="text-xs text-[#B3985B] font-semibold uppercase tracking-wider">{tituloPanel}</p>
+        {diaSeleccionado !== null && (
+          <button onClick={() => setDiaSeleccionado(null)} className="text-[11px] text-gray-500 hover:text-white shrink-0">Ver todo el mes</button>
+        )}
+      </div>
+      {loading ? (
+        <div className="p-4 space-y-2">{[1,2,3].map(i => <div key={i} className="h-10 bg-[#1a1a1a] rounded animate-pulse" />)}</div>
+      ) : (() => {
+        const lista = (eventosPanel ?? [...eventos]).sort((a, b) => a.dia - b.dia);
+        if (lista.length === 0) return <p className="text-gray-600 text-sm text-center py-8">Sin eventos</p>;
+        return (
+          <div className={`divide-y divide-[#1a1a1a] ${movil ? "" : "max-h-[70vh] overflow-y-auto"}`}>
+            {lista.map(e => {
+              const nc = NIVEL_COLOR[e.nivel ?? 'por_confirmar'];
+              return (
+                <Link key={e.id} href={e.url} className="flex items-start gap-3 px-4 py-3 hover:bg-[#1a1a1a] transition-colors">
+                  <div className="text-center w-8 shrink-0">
+                    <p className="text-base font-bold leading-none text-[#B3985B]">{e.dia}</p>
+                    <p className="text-gray-600 text-[10px]">{new Date(year, month, e.dia).toLocaleDateString("es-MX", { weekday: "short" })}</p>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start gap-1.5 mb-0.5">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${nc.dot}`} />
+                      <p className={`font-medium text-white ${movil ? "text-sm break-words" : "text-xs truncate"}`}>{e.titulo}</p>
+                    </div>
+                    <p className={`text-gray-500 text-[11px] ${movil ? "break-words" : "truncate"}`}>{e.subtitulo}</p>
+                    {e.horaInicioEvento && <p className="text-[#B3985B] text-[10px] mt-0.5">{fmt24to12(e.horaInicioEvento)}</p>}
+                    <span className={`text-[10px] ${nc.text}`}>{NIVEL_LABEL[e.nivel ?? 'por_confirmar']}</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        );
+      })()}
+    </div>
+  );
+
   return (
-    <div className="flex gap-4">
+    <div className="flex flex-col lg:flex-row gap-4">
       <div className="flex-1 min-w-0">
-        <div className="ms-card overflow-x-auto">
-          <div className="min-w-[320px]">
+        <div className="ms-card overflow-hidden">
+          <div>
             <div className="grid grid-cols-7 border-b border-[#1a1a1a]">
-              {DIAS_SEMANA.map(d => <div key={d} className="py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">{d}</div>)}
+              {DIAS_SEMANA.map(d => <div key={d} className="py-2 md:py-3 text-center text-[10px] md:text-xs font-semibold text-gray-500 uppercase tracking-wider">{d}</div>)}
             </div>
             <div className="grid grid-cols-7">
               {Array.from({ length: totalCeldas }).map((_, i) => {
@@ -372,7 +418,7 @@ function VistaMes({ year, month, ahora, eventos, loading, esMesActual, diaSelecc
                 const maxSemanas = Math.ceil(totalCeldas / 7);
                 return (
                   <div key={i} onClick={() => esValido && setDiaSeleccionado(dia === diaSeleccionado ? null : dia)}
-                    className={`min-h-[104px] p-1.5 border-b border-r border-[#1a1a1a] transition-colors
+                    className={`min-h-[56px] md:min-h-[104px] p-1 md:p-1.5 border-b border-r border-[#1a1a1a] transition-colors
                       ${!esValido ? "bg-[#0d0d0d]" : "cursor-pointer hover:bg-[#141414]"}
                       ${esSeleccionado ? "bg-[#1a1a1a]" : ""}
                       ${semana === maxSemanas - 1 ? "border-b-0" : ""} ${i % 7 === 6 ? "border-r-0" : ""}`}>
@@ -381,13 +427,22 @@ function VistaMes({ year, month, ahora, eventos, loading, esMesActual, diaSelecc
                         <div className={`w-7 h-7 flex items-center justify-center rounded-full text-xs mb-1 mx-auto font-medium
                           ${esHoy ? "bg-[#B3985B] text-black font-bold" : esSeleccionado ? "bg-[#333] text-white" : "text-gray-500"}`}>{dia}</div>
                         {loading ? <div className="h-2 bg-[#1e1e1e] rounded animate-pulse mx-1" /> : (
-                          <div className="space-y-0.5">
-                            {evs.slice(0, 3).map(e => {
-                              const nc = NIVEL_COLOR[e.nivel ?? 'por_confirmar'];
-                              return <div key={e.id} className={`px-1.5 py-0.5 rounded text-[10px] truncate leading-tight bg-[#1a1a1a] border-l-2 ${nc.bar} ${nc.text}`} title={`${e.titulo} — ${e.subtitulo}`}>{e.titulo}</div>;
-                            })}
-                            {evs.length > 3 && <div className="text-[10px] text-gray-600 px-1">+{evs.length - 3} más</div>}
-                          </div>
+                          <>
+                            {/* Móvil: puntos de color; los nombres van en el recuadro de abajo */}
+                            {evs.length > 0 && (
+                              <div className="md:hidden flex flex-wrap justify-center items-center gap-0.5">
+                                {evs.slice(0, 3).map(e => <span key={e.id} className={`w-1.5 h-1.5 rounded-full ${NIVEL_COLOR[e.nivel ?? 'por_confirmar'].dot}`} />)}
+                                {evs.length > 3 && <span className="text-[9px] leading-none text-gray-500">+{evs.length - 3}</span>}
+                              </div>
+                            )}
+                            <div className="hidden md:block space-y-0.5">
+                              {evs.slice(0, 3).map(e => {
+                                const nc = NIVEL_COLOR[e.nivel ?? 'por_confirmar'];
+                                return <div key={e.id} className={`px-1.5 py-0.5 rounded text-[10px] truncate leading-tight bg-[#1a1a1a] border-l-2 ${nc.bar} ${nc.text}`} title={`${e.titulo} — ${e.subtitulo}`}>{e.titulo}</div>;
+                              })}
+                              {evs.length > 3 && <div className="text-[10px] text-gray-600 px-1">+{evs.length - 3} más</div>}
+                            </div>
+                          </>
                         )}
                       </>
                     )}
@@ -398,42 +453,8 @@ function VistaMes({ year, month, ahora, eventos, loading, esMesActual, diaSelecc
           </div>
         </div>
       </div>
-      <div className="w-72 shrink-0 hidden lg:block">
-        <div className="ms-table-wrapper sticky top-4">
-          <div className="px-4 py-3 border-b border-[#1a1a1a]">
-            <p className="text-xs text-[#B3985B] font-semibold uppercase tracking-wider">
-              {diaSeleccionado !== null ? new Date(year, month, diaSeleccionado).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" }) : "Eventos del mes"}
-            </p>
-          </div>
-          {loading ? (
-            <div className="p-4 space-y-2">{[1,2,3].map(i => <div key={i} className="h-10 bg-[#1a1a1a] rounded animate-pulse" />)}</div>
-          ) : (() => {
-            const lista = (eventosPanel ?? [...eventos]).sort((a, b) => a.dia - b.dia);
-            if (lista.length === 0) return <p className="text-gray-600 text-sm text-center py-8">Sin eventos</p>;
-            return (
-              <div className="divide-y divide-[#1a1a1a] max-h-[70vh] overflow-y-auto">
-                {lista.map(e => {
-                  const nc = NIVEL_COLOR[e.nivel ?? 'por_confirmar'];
-                  return (
-                    <Link key={e.id} href={e.url} className="flex items-start gap-3 px-4 py-3 hover:bg-[#1a1a1a] transition-colors">
-                      <div className="text-center w-8 shrink-0">
-                        <p className="text-base font-bold leading-none text-[#B3985B]">{e.dia}</p>
-                        <p className="text-gray-600 text-[10px]">{new Date(year, month, e.dia).toLocaleDateString("es-MX", { weekday: "short" })}</p>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 mb-0.5"><span className={`w-1.5 h-1.5 rounded-full shrink-0 ${nc.dot}`} /><p className="text-xs font-medium truncate text-white">{e.titulo}</p></div>
-                        <p className="text-gray-500 text-[11px] truncate">{e.subtitulo}</p>
-                        {e.horaInicioEvento && <p className="text-[#B3985B] text-[10px] mt-0.5">{fmt24to12(e.horaInicioEvento)}</p>}
-                        <span className={`text-[10px] ${nc.text}`}>{NIVEL_LABEL[e.nivel ?? 'por_confirmar']}</span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </div>
-      </div>
+      <div className="lg:hidden">{panel(true)}</div>
+      <div className="w-72 shrink-0 hidden lg:block">{panel(false)}</div>
     </div>
   );
 }
