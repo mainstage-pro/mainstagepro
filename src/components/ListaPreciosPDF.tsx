@@ -149,10 +149,8 @@ export interface ListaPreciosPDFData {
   origenLabel: string;
   origenDetalle: string;
   equipos: ListaPreciosGrupo[];
-  accesorios: ListaPreciosGrupo[];
   totalEquipos: number;
   totalUnidades: number;
-  totalAccesorios: number;
   generadoEn: string;
 }
 
@@ -226,10 +224,8 @@ function Categoria({
 
 // ─── Componente ──────────────────────────────────────────────────────────────
 export function ListaPreciosPDF({ data, logoSrc }: { data: ListaPreciosPDFData; logoSrc?: string | null }) {
-  const categorias = new Set([
-    ...data.equipos.map(g => g.nombre),
-    ...data.accesorios.map(g => g.nombre),
-  ]).size;
+  // La lista de precios es solo de equipos con precio: los accesorios no entran.
+  const categorias = data.equipos.length;
 
   return (
     <Document>
@@ -265,11 +261,6 @@ export function ListaPreciosPDF({ data, logoSrc }: { data: ListaPreciosPDFData; 
               <Text style={s.kpiSub}>piezas disponibles</Text>
             </View>
             <View style={s.kpiBox}>
-              <Text style={s.kpiLabel}>ACCESORIOS</Text>
-              <Text style={s.kpiValue}>{data.totalAccesorios}</Text>
-              <Text style={s.kpiSub}>referencias</Text>
-            </View>
-            <View style={s.kpiBox}>
               <Text style={s.kpiLabel}>CATEGORÍAS</Text>
               <Text style={s.kpiValue}>{categorias}</Text>
               <Text style={s.kpiSub}>familias de equipo</Text>
@@ -289,20 +280,7 @@ export function ListaPreciosPDF({ data, logoSrc }: { data: ListaPreciosPDFData; 
             </>
           )}
 
-          {/* ── Accesorios ── */}
-          {data.accesorios.length > 0 && (
-            <>
-              <View style={s.bloqueTitulo} wrap={false}>
-                <Text style={s.bloqueNombre}>ACCESORIOS</Text>
-                <Text style={s.bloqueMeta}>{data.totalAccesorios} referencias del catálogo cotizable</Text>
-              </View>
-              {data.accesorios.map(g => (
-                <Categoria key={`acc-${g.nombre}`} grupo={g} etiquetaNombre="ACCESORIO" />
-              ))}
-            </>
-          )}
-
-          {data.equipos.length === 0 && data.accesorios.length === 0 && (
+          {data.equipos.length === 0 && (
             <Text style={s.nota}>No hay referencias con este origen.</Text>
           )}
 

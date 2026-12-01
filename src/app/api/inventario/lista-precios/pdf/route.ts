@@ -49,33 +49,21 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Origen inválido" }, { status: 400 });
   }
 
-  const [equipos, accesorios] = await Promise.all([
-    prisma.equipo.findMany({
-      where: { tipo: origen, activo: true, estadoMigracion: null },
-      select: {
-        id: true, descripcion: true, marca: true, modelo: true,
-        cantidadTotal: true, precioRenta: true, noCotizable: true, imagenUrl: true,
-        categoria: { select: { nombre: true, orden: true } },
-      },
-      orderBy: [{ categoria: { orden: "asc" } }, { descripcion: "asc" }],
-    }),
-    // El origen de un accesorio se deriva de si tiene proveedor; no hay premium.
-    origen === "PREMIUM" ? [] : prisma.accesorio.findMany({
-      where: { activo: true, proveedorId: origen === "EXTERNO" ? { not: null } : null },
-      select: {
-        id: true, nombre: true, marca: true, modelo: true,
-        tipoConteo: true, cantidad: true, precioRenta: true, fotoUrl: true,
-        categoria: { select: { nombre: true } },
-      },
-      orderBy: { nombre: "asc" },
-    }),
-  ]);
+  // Solo equipos con precio de renta. Los accesorios no entran a la lista de
+  // precios (ni con precio): es la lista de equipo que se renta.
+  const equipos = await prisma.equipo.findMany({
+    where: { tipo: origen, activo: true, estadoMigracion: null, precioRenta: { gt: 0 } },
+    select: {
+      id: true, descripcion: true, marca: true, modelo: true,
+      cantidadTotal: true, precioRenta: true, noCotizable: true, imagenUrl: true,
+      categoria: { select: { nombre: true, orden: true } },
+    },
+    orderBy: [{ categoria: { orden: "asc" } }, { descripcion: "asc" }],
+  });
 
   // La lista es solo de precios: ni costo de proveedor ni margen, para nadie.
-  // Y solo entra lo que tiene precio de renta; lo que no, no aparece.
   const resolveImg = makePdfImageResolver(path.join(process.cwd(), "public"));
   const equiposConPrecio = equipos.filter(e => e.precioRenta > 0);
-  const accesoriosConPrecio = accesorios.filter(a => (a.precioRenta ?? 0) > 0);
 
   const equiposItems = await mapEnTandas(equiposConPrecio, 8, async e => ({
     id: e.id,
@@ -87,17 +75,6 @@ export async function GET(req: NextRequest) {
     noCotizable: e.noCotizable,
     categoria: e.categoria.nombre,
     orden: e.categoria.orden,
-  }));
-
-  const accesoriosItems = await mapEnTandas(accesoriosConPrecio, 8, async a => ({
-    id: a.id,
-    nombre: a.nombre,
-    subtitulo: [a.marca, a.modelo].filter(Boolean).join(" · ") || null,
-    cantidad: a.tipoConteo === "cuantificable" ? (a.cantidad ?? 0) : null,
-    precioRenta: a.precioRenta ?? 0,
-    imagen: await resolveImg(a.fotoUrl),
-    categoria: a.categoria?.nombre ?? "Sin categoría",
-    orden: a.categoria ? 0 : 1,
   }));
 
   const logoPath = path.join(process.cwd(), "public", "logo-white.png");
@@ -112,10 +89,8 @@ export async function GET(req: NextRequest) {
         origenLabel: ORIGENES[origen].label,
         origenDetalle: ORIGENES[origen].detalle,
         equipos: agrupar(equiposItems),
-        accesorios: agrupar(accesoriosItems),
         totalEquipos: equiposItems.length,
         totalUnidades: equiposItems.reduce((t, e) => t + (e.cantidad ?? 0), 0),
-        totalAccesorios: accesoriosItems.length,
         generadoEn: new Date().toISOString(),
       },
     }) as React.ReactElement<React.ComponentProps<typeof Document>>
