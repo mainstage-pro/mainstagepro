@@ -46,6 +46,7 @@ import { labelConfiguracion, labelZona } from "@/lib/montaje-vocabulario";
 import { disciplinaDePuesto, DISCIPLINA_COLORS } from "@/lib/disciplinaColors";
 import { agruparEquiposDisciplinaCategoria, agruparPorDisciplina, etiquetaDisciplina, rangoDisciplinas } from "@/lib/orden-equipos";
 import { DisciplinaBadge } from "@/components/DisciplinaBadge";
+import { FilaPuesto, NuevaJornada, AgregarRoles, tarifaTabulador, type DiaSugerido } from "@/components/proyectos/PersonalInline";
 import { contarRespondidos, contarIncidencias, nivelResultado, getEvalConfig, aplicaEvaluacion, type EvalPostEventoData } from "@/lib/evaluacion-post-evento";
 import { getDireccionConfig, promedioDireccion, type EvaluacionDireccionData } from "@/lib/evaluacion-direccion";
 import { diasEvento, parseHorariosEvento, horarioDeDia, parseFechasEvento } from "@/lib/fechas-evento";
@@ -1277,21 +1278,9 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
 
   // Estados para agregar personal
   const [showAddPersonal, setShowAddPersonal] = useState(false);
-  const [selTecnico, setSelTecnico] = useState("");
-  const [selRol, setSelRol] = useState("");
-  const [selNivel, setSelNivel] = useState("AAA");
-  const [selJornada, setSelJornada] = useState("CORTA");
-  const [selTarifa, setSelTarifa] = useState("");
-  const [selResp, setSelResp] = useState("");
-  const [selParticipacion, setSelParticipacion] = useState("OPERACION");
-  const [selFechaJornada, setSelFechaJornada] = useState("");
-  const [selRolEnEvento, setSelRolEnEvento] = useState("");
-  const [addingPersonal, setAddingPersonal] = useState(false);
-  // Quick-add inline: state for the mini-form shown when clicking "+ Agregar" on a date block
-  const [quickAddFechaId, setQuickAddFechaId] = useState<string | null>(null); // key = fecha string or "__new__"
-  const [quickAddPart, setQuickAddPart] = useState("OPERACION");
-  const [quickAddFecha, setQuickAddFecha] = useState("");
-  const [disponibilidad, setDisponibilidad] = useState<{ disponible: boolean; conflictos: { id: string; nombre: string; numeroProyecto: string }[] } | null>(null);
+  // "+ Jornada este día": abre el panel de jornada bajo ese día
+  const [quickAddFechaId, setQuickAddFechaId] = useState<string | null>(null);
+  const [agregarRolesKey, setAgregarRolesKey] = useState<string | null>(null); // "fecha|participacion"
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [showSugerencias, setShowSugerencias] = useState(false);
   const [agregandoLinea, setAgregandoLinea] = useState<string | null>(null);
@@ -1300,15 +1289,11 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
   const [sugerenciasCache, setSugerenciasCache] = useState<Record<string, SugerenciaTecnico[]>>({});
   const [sugerenciasLoading, setSugerenciasLoading] = useState<string | null>(null);
   const [agregandoSugerido, setAgregandoSugerido] = useState<string | null>(null); // tecnicoId en curso
-  // Flag "técnico adicional" (fuera de lo cotizado) para el form de alta
-  const [selEsAdicional, setSelEsAdicional] = useState(false);
   const { downloading, downloadPdf } = usePdfDownload();
   const [pdfPreview, setPdfPreview] = useState<{ url: string; title: string; filename: string } | null>(null);
   const previewPdf = (url: string, title: string, filename: string) => setPdfPreview({ url, title, filename });
 
   // Estados para nuevo técnico inline
-  const [showNuevoTecnico, setShowNuevoTecnico] = useState(false);
-  const [nuevoTecEnEdit, setNuevoTecEnEdit] = useState(false);
   const [nuevoTecNombre, setNuevoTecNombre] = useState("");
   const [nuevoTecCelular, setNuevoTecCelular] = useState("");
   const [nuevoTecRolId, setNuevoTecRolId] = useState("");
@@ -1444,10 +1429,6 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
   const [selAsignar, setSelAsignar] = useState("");
   const [selAsignarRol, setSelAsignarRol] = useState("");
   const [crearParaSlotId, setCrearParaSlotId] = useState<string | null>(null);
-  // Estado para editar slot de personal completo
-  const [editandoPersonalId, setEditandoPersonalId] = useState<string | null>(null);
-  const [editPersonalForm, setEditPersonalForm] = useState({ tecnicoId: "", rolTecnicoId: "", nivel: "A", jornada: "CORTA", tarifa: "", participacion: "OPERACION", responsabilidad: "", rolEnEvento: "", fechaJornada: "" });
-  const [savingPersonal, setSavingPersonal] = useState(false);
 
   // Estados para otros gastos
   const [showGastoForm, setShowGastoForm] = useState(false);
@@ -1907,35 +1888,6 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
   }, [proyecto?.id]); // eslint-disable-line
 
   // Docs start closed — user opens them manually
-
-  // Auto-calcular tarifa desde tabulador cuando cambia rol, jornada o nivel
-  useEffect(() => {
-    if (!selRol || !proyecto) return;
-    const rol = roles.find(r => r.id === selRol);
-    if (!rol) return;
-    const zonaBonus = proyecto.zona === "BAJIO" ? 500 : proyecto.zona === "NACIONAL" ? 800 : 0;
-    let base: number | null = null;
-    if (rol.tipoPago === "POR_JORNADA") {
-      base = selJornada === "CORTA" ? rol.tarifaAAACorta : selJornada === "MEDIA" ? rol.tarifaAAAMedia : rol.tarifaAAALarga;
-    } else if (rol.tipoPago === "TARIFA_PLANA" || rol.tipoPago === "POR_PROYECTO") {
-      const key = `tarifaPlana${selNivel}` as keyof RolTecnico;
-      base = rol[key] as number | null;
-    } else if (rol.tipoPago === "POR_HORA") {
-      const key = `tarifaHora${selNivel}` as keyof RolTecnico;
-      base = rol[key] as number | null;
-    }
-    if (base != null) setSelTarifa(String(base + zonaBonus));
-  }, [selRol, selJornada, selNivel, proyecto?.zona]); // eslint-disable-line
-
-  // Check disponibilidad cuando cambia el técnico seleccionado
-  useEffect(() => {
-    if (!selTecnico || !proyecto?.fechaEvento) { setDisponibilidad(null); return; }
-    const fecha = proyecto.fechaEvento.slice(0, 10);
-    fetch(`/api/tecnicos/${selTecnico}/disponibilidad?fecha=${fecha}&proyectoId=${id}`)
-      .then(r => r.json())
-      .then(d => setDisponibilidad(d))
-      .catch(() => setDisponibilidad(null));
-  }, [selTecnico, proyecto?.fechaEvento, id]);
 
   // Check disponibilidad de equipo físico
   useEffect(() => {
@@ -3046,85 +2998,6 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
     setSugCantidad(prev => { const n = { ...prev }; delete n[`${proyectoEquipoId}::${nombre}`]; return n; });
   }
 
-  // ── Crear técnico inline ──
-  async function crearTecnicoInline() {
-    if (!nuevoTecNombre.trim()) return;
-    setCreandoTecnico(true);
-    const res = await fetch("/api/tecnicos", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        nombre: nuevoTecNombre.trim(),
-        celular: nuevoTecCelular.trim() || null,
-        roles: nuevoTecRolId ? [nuevoTecRolId] : [],
-        nivel: nuevoTecNivel,
-      }),
-    });
-    const d = await res.json();
-    if (d.tecnico) {
-      setTecnicos(prev => [...prev, d.tecnico].sort((a, b) => a.nombre.localeCompare(b.nombre)));
-      setSelTecnico(d.tecnico.id);
-    }
-    setShowNuevoTecnico(false);
-    setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A");
-    setCreandoTecnico(false);
-  }
-
-  async function crearTecnicoParaEdit() {
-    if (!nuevoTecNombre.trim()) return;
-    setCreandoTecnico(true);
-    const res = await fetch("/api/tecnicos", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        nombre: nuevoTecNombre.trim(),
-        celular: nuevoTecCelular.trim() || null,
-        roles: nuevoTecRolId ? [nuevoTecRolId] : [],
-        nivel: nuevoTecNivel,
-      }),
-    });
-    const d = await res.json().catch(() => ({}));
-    if (res.ok && d.tecnico) {
-      setTecnicos(prev => [...prev, d.tecnico].sort((a, b) => a.nombre.localeCompare(b.nombre)));
-      setEditPersonalForm(prev => ({ ...prev, tecnicoId: d.tecnico.id }));
-      setNuevoTecEnEdit(false);
-      setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A");
-    } else {
-      toast.error(d.error ?? "No se pudo registrar el técnico");
-    }
-    setCreandoTecnico(false);
-  }
-
-  // ── Agregar personal ──
-  async function agregarPersonal() {
-    if (!selTecnico && !selRol) return;
-    setAddingPersonal(true);
-    const res = await fetch(`/api/proyectos/${id}/personal`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tecnicoId: selTecnico || null,
-        rolTecnicoId: selRol || null,
-        participacion: selParticipacion,
-        nivel: selNivel,
-        jornada: selJornada,
-        tarifaAcordada: selTarifa || null,
-        responsabilidad: selResp || null,
-        rolEnEvento: selRolEnEvento || null,
-        fechaJornada: selFechaJornada || null,
-        esAdicional: selEsAdicional,
-      }),
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      toast.error(d.error ?? "Error al guardar");
-      setAddingPersonal(false);
-      return;
-    }
-    const d = await res.json();
-    setProyecto(prev => prev ? { ...prev, personal: [...prev.personal, d.personal] } : prev);
-    setSelTecnico(""); setSelRol(""); setSelNivel("AAA"); setSelTarifa(""); setSelResp(""); setSelRolEnEvento(""); setSelFechaJornada(""); setSelEsAdicional(false);
-    setShowAddPersonal(false);
-    setAddingPersonal(false);
-  }
-
   // ── Sugerencias de técnicos por disciplina (operación técnica) ──
   async function cargarSugerencias(
     disciplina: string, nivel: string | null, key: string,
@@ -3224,53 +3097,6 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
     }
     setProyecto(prev => prev ? { ...prev, personal: [...prev.personal, ...slots] } : prev);
     setAgregandoLinea(null);
-  }
-
-  // ── Editar slot de personal completo ──
-  function abrirEditPersonal(p: Personal) {
-    setEditandoPersonalId(p.id);
-    setNuevoTecEnEdit(false);
-    setEditPersonalForm({
-      tecnicoId: p.tecnico?.id ?? "",
-      rolTecnicoId: p.rolTecnico?.id ?? "",
-      nivel: p.nivel ?? "A",
-      jornada: p.jornada ?? "CORTA",
-      tarifa: p.tarifaAcordada != null ? String(p.tarifaAcordada) : "",
-      participacion: p.participacion ?? "OPERACION",
-      responsabilidad: p.responsabilidad ?? "",
-      rolEnEvento: p.rolEnEvento ?? "",
-      fechaJornada: p.fechaJornada ?? "",
-    });
-  }
-
-  async function guardarEditPersonal(pId: string) {
-    setSavingPersonal(true);
-    const res = await fetch(`/api/proyectos/${id}/personal/${pId}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tecnicoId: editPersonalForm.tecnicoId || null,
-        rolTecnicoId: editPersonalForm.rolTecnicoId || null,
-        nivel: editPersonalForm.nivel || null,
-        jornada: editPersonalForm.jornada || null,
-        // Si la tarifa no se ve, no se manda: el formulario la traería vacía y la borraría.
-        ...(proyecto?._canViewTecnicoCosts
-          ? { tarifaAcordada: editPersonalForm.tarifa ? parseFloat(editPersonalForm.tarifa) : null }
-          : {}),
-        participacion: editPersonalForm.participacion || null,
-        responsabilidad: editPersonalForm.responsabilidad || null,
-        rolEnEvento: editPersonalForm.rolEnEvento || null,
-        fechaJornada: editPersonalForm.fechaJornada || null,
-      }),
-    });
-    if (res.ok) {
-      const d = await res.json();
-      setProyecto(prev => prev ? { ...prev, personal: prev.personal.map(p => p.id === pId ? d.personal : p) } : prev);
-      setEditandoPersonalId(null);
-    } else {
-      const d = await res.json().catch(() => ({}));
-      toast.error(d.error ?? "Error al guardar");
-    }
-    setSavingPersonal(false);
   }
 
   // ── Confirmar/desconfirmar personal ──
@@ -3547,29 +3373,40 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
     setSelAsignarRol("");
   }
 
-  // ── Desasignar técnico de slot (mantiene la fila) ──
-  async function desasignarTecnico(pId: string) {
+  // ── Edición en línea de un puesto: cada campo guarda solo ──
+  async function patchPersonal(pId: string, body: Record<string, unknown>) {
     const res = await fetch(`/api/proyectos/${id}/personal/${pId}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tecnicoId: null }),
+      body: JSON.stringify(body),
     });
-    const d = await res.json();
-    setProyecto(prev => prev ? {
-      ...prev,
-      personal: prev.personal.map(p => p.id === pId ? d.personal : p),
-    } : prev);
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.personal) { toast.error(d.error ?? "No se pudo guardar"); return; }
+    setProyecto(prev => prev ? { ...prev, personal: prev.personal.map(p => p.id === pId ? d.personal : p) } : prev);
   }
 
-  // ── Agregar slot vacío a un grupo ──
-  async function agregarSlotVacio(participacion: string, fechaJornada: string | null) {
-    const res = await fetch(`/api/proyectos/${id}/personal`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ participacion, fechaJornada: fechaJornada || null }),
-    });
-    const d = await res.json();
-    if (d.personal) {
-      setProyecto(prev => prev ? { ...prev, personal: [...prev.personal, d.personal] } : prev);
+  // ── Abrir jornada / sumar roles: un puesto vacío por cada rol × cantidad ──
+  // La tarifa nace del tabulador; el técnico se llena después en el renglón.
+  async function crearPuestos(fechaJornada: string | null, participacion: string, filas: { rolId: string; cantidad: number }[]) {
+    const cuerpos = filas.flatMap(f => Array.from({ length: f.cantidad }, () => ({
+      tecnicoId: null,
+      rolTecnicoId: f.rolId,
+      participacion,
+      fechaJornada: fechaJornada || null,
+      nivel: "AAA",
+      jornada: "CORTA",
+      tarifaAcordada: tarifaTabulador(roles.find(r => r.id === f.rolId), "CORTA", "AAA", proyecto?.zona),
+    })));
+    const nuevos: Personal[] = [];
+    for (const body of cuerpos) {
+      const res = await fetch(`/api/proyectos/${id}/personal`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.personal) nuevos.push(d.personal);
     }
+    if (nuevos.length < cuerpos.length) toast.error(`Solo se crearon ${nuevos.length} de ${cuerpos.length} puestos`);
+    setProyecto(prev => prev ? { ...prev, personal: [...prev.personal, ...nuevos] } : prev);
   }
 
   // ── Crear técnico nuevo y asignarlo directamente al slot ──
@@ -4146,6 +3983,12 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
   // Servicio de varios días: lista canónica de fechas (día 1 = fechaEvento)
   const diasDelEvento = diasEvento(proyecto.fechaEvento, proyecto.fechasEvento);
   const esMultidia = diasDelEvento.length > 1;
+  // Días a un clic al abrir una jornada de personal: montaje, cada día de evento y desmontaje.
+  const diasSugeridosJornada: DiaSugerido[] = [
+    ...(proyecto.fechaMontaje ? [{ fecha: proyecto.fechaMontaje.substring(0, 10), label: "Montaje", participacion: "MONTAJE" }] : []),
+    ...diasDelEvento.map((d, i) => ({ fecha: d, label: esMultidia ? `Día ${i + 1}` : "Evento", participacion: "OPERACION" })),
+    ...(proyecto.fechaDesmontaje ? [{ fecha: proyecto.fechaDesmontaje.toString().substring(0, 10), label: "Desmontaje", participacion: "DESMONTAJE" }] : []),
+  ];
   const fmtDiaCorto = (iso: string) =>
     new Date(iso + "T12:00:00Z").toLocaleDateString("es-MX", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
   const esRenta = proyecto.tipoServicio === "RENTA" || proyecto.trato?.tipoServicio === "RENTA";
@@ -5498,169 +5341,14 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                 );
               })()}
 
-              {/* ── PASO 1: Crear jornada ── */}
               {showAddPersonal && (
-                <div className="mt-4 space-y-3">
-                  <div className="bg-[#0d0d0d] border border-[#B3985B]/30 rounded-xl p-4">
-                    <p className="text-[10px] text-[#B3985B] font-bold uppercase tracking-wider mb-3">Paso 1 — Define la jornada</p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-xs text-gray-500 block mb-1">Tipo de participación *</label>
-                        <Combobox
-                          value={selParticipacion}
-                          onChange={v => setSelParticipacion(v)}
-                          options={[{ value: "OPERACION", label: "⚡ Operación (día del evento)" }, { value: "MONTAJE", label: "🔧 Montaje (día previo)" }, { value: "DESMONTAJE", label: "📦 Desmontaje" }, { value: "TRANSPORTE", label: "🚛 Transporte" }, { value: "OTRO", label: "✦ Otro" }]}
-                          className="w-full bg-[#1a1a1a] border border-[#B3985B]/50 rounded-lg px-3 py-2 text-white text-sm focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs text-gray-500 block mb-1">Día de la jornada *</label>
-                        <input
-                          type="date"
-                          value={selFechaJornada}
-                          onChange={e => setSelFechaJornada(e.target.value)}
-                          className="w-full bg-[#1a1a1a] border border-[#B3985B]/50 rounded-lg px-3 py-2 text-white text-sm focus:outline-none"
-                        />
-                        {!selFechaJornada && proyecto.fechaEvento && (
-                          <button
-                            type="button"
-                            onClick={() => setSelFechaJornada(proyecto.fechaEvento!.substring(0, 10))}
-                            className="mt-1 text-[10px] text-gray-500 hover:text-[#B3985B] transition-colors"
-                          >
-                            Usar fecha del evento ({new Date(proyecto.fechaEvento!.substring(0, 10) + "T12:00:00Z").toLocaleDateString("es-MX", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" })})
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* ── PASO 2: Técnico dentro de la jornada ── */}
-                  {selParticipacion && selFechaJornada && (
-                    <div className="bg-[#0d0d0d] border border-[#222] rounded-xl p-4">
-                      <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-3">Paso 2 — Asigna el técnico</p>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                        <div className="col-span-2 md:col-span-1">
-                          <label className="text-xs text-gray-500 block mb-1">Rol técnico</label>
-                          <Combobox
-                            value={selRol}
-                            onChange={v => setSelRol(v)}
-                            options={[{ value: "", label: "— Rol —" }, ...rolOptions]}
-                            className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]"
-                          />
-                        </div>
-                        <div className="col-span-2 md:col-span-1">
-                          <label className="text-xs text-gray-500 block mb-1">Técnico</label>
-                          <Combobox
-                            value={selTecnico}
-                            onChange={(v, q) => {
-                              if (v === "__nuevo__") { setShowNuevoTecnico(true); setSelTecnico(""); setNuevoTecNombre(q); }
-                              else { setSelTecnico(v); setShowNuevoTecnico(false); }
-                            }}
-                            options={[
-                              { value: "", label: "— Sin asignar —" },
-                              { value: "__nuevo__", label: "＋ Nuevo técnico...", pin: true },
-                              ...(() => {
-                                const selRolNombre = selRol ? roles.find(r => r.id === selRol)?.nombre : null;
-                                const coinciden = tecnicos.filter(t => !selRolNombre || t.rol?.nombre === selRolNombre);
-                                const resto     = tecnicos.filter(t => selRolNombre && t.rol?.nombre !== selRolNombre);
-                                return [...coinciden, ...resto].map(t => ({ value: t.id, label: `${t.nombre} · ${t.rol?.nombre ?? 'Sin rol'} · ${t.nivel}` }));
-                              })()
-                            ]}
-                            className={`w-full bg-[#1a1a1a] border rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B] ${disponibilidad && !disponibilidad.disponible ? "border-red-500/60" : "border-[#333]"}`}
-                          />
-                          {disponibilidad && !disponibilidad.disponible && (
-                            <p className="inline-flex items-center gap-1 text-red-400 text-xs mt-1"><AlertTriangle strokeWidth={1.75} className="w-3 h-3 shrink-0" /> Conflicto en {disponibilidad.conflictos.map(c => c.nombre).join(", ")}</p>
-                          )}
-                          {disponibilidad?.disponible && selTecnico && (
-                            <p className="text-green-500 text-xs mt-1">✓ Disponible</p>
-                          )}
-                          {/* Mini-form nuevo técnico */}
-                          {showNuevoTecnico && (
-                            <div className="mt-2 p-3 bg-[#0d0d0d] border border-[#B3985B]/40 rounded-lg space-y-2">
-                              <p className="text-[#B3985B] text-xs font-semibold mb-2">Registrar nuevo técnico</p>
-                              <input value={nuevoTecNombre} onChange={e => setNuevoTecNombre(e.target.value)}
-                                placeholder="Nombre completo *"
-                                className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#B3985B]" />
-                              <input value={nuevoTecCelular} onChange={e => setNuevoTecCelular(e.target.value)}
-                                placeholder="Celular (WhatsApp)"
-                                className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#B3985B]" />
-                              <div className="flex gap-2">
-                                <Combobox value={nuevoTecRolId} onChange={v => setNuevoTecRolId(v)}
-                                  options={[{ value: "", label: "— Especialidad del técnico (opcional) —" }, ...rolOptions]}
-                                  className="flex-1 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                                <Combobox value={nuevoTecNivel} onChange={v => setNuevoTecNivel(v)}
-                                  options={[{ value: "AAA", label: "AAA" }, { value: "AA", label: "AA" }, { value: "A", label: "A" }]}
-                                  className="w-20 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                              </div>
-                              <div className="flex gap-2 pt-1">
-                                <button onClick={crearTecnicoInline} disabled={creandoTecnico || !nuevoTecNombre.trim()}
-                                  className="flex-1 bg-[#B3985B] hover:bg-[#c9a96a] disabled:opacity-40 text-black text-xs font-semibold py-1.5 rounded-lg transition-colors">
-                                  {creandoTecnico ? "Guardando..." : "Guardar y seleccionar"}
-                                </button>
-                                <button onClick={() => { setShowNuevoTecnico(false); setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A"); }}
-                                  className="px-3 text-gray-500 hover:text-white text-xs transition-colors">Cancelar</button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                        {(!selRol || roles.find(r => r.id === selRol)?.tipoPago === "POR_JORNADA") && (
-                          <div>
-                            <label className="text-xs text-gray-500 block mb-1">Jornada</label>
-                            <Combobox
-                              value={selJornada}
-                              onChange={v => setSelJornada(v)}
-                              options={[{ value: "CORTA", label: "0–8 hrs" }, { value: "MEDIA", label: "8–12 hrs" }, { value: "LARGA", label: "12+ hrs" }]}
-                              className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none"
-                            />
-                          </div>
-                        )}
-                        {selRol && roles.find(r => r.id === selRol)?.tipoPago !== "POR_JORNADA" && (
-                          <div>
-                            <label className="text-xs text-gray-500 block mb-1">Nivel</label>
-                            <Combobox
-                              value={selNivel}
-                              onChange={v => setSelNivel(v)}
-                              options={[{ value: "AAA", label: "AAA" }, { value: "AA", label: "AA" }, { value: "A", label: "A" }]}
-                              className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none"
-                            />
-                          </div>
-                        )}
-                        <div>
-                          <label className="text-xs text-gray-500 block mb-1">Tarifa acordada ($)</label>
-                          <input type="number" value={selTarifa} onChange={e => setSelTarifa(e.target.value)}
-                            placeholder="0"
-                            className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]" />
-                        </div>
-                        <div className="col-span-2">
-                          <label className="text-xs text-gray-500 block mb-1">Rol en el evento</label>
-                          <input value={selRolEnEvento} onChange={e => setSelRolEnEvento(e.target.value)}
-                            placeholder="Ej: Operador de audio, Iluminación, Montaje..."
-                            className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]" />
-                        </div>
-                        <div className="col-span-2 md:col-span-3">
-                          <label className="text-xs text-gray-500 block mb-1">Descripción · ¿qué hará en el evento?</label>
-                          <textarea
-                            value={selResp}
-                            onChange={e => setSelResp(e.target.value)}
-                            placeholder="Describe las actividades y responsabilidades..."
-                            rows={2}
-                            className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B] resize-none"
-                          />
-                        </div>
-                        <div className="col-span-2 md:col-span-3 flex items-center justify-between gap-3">
-                          <label className="flex items-center gap-2 cursor-pointer select-none">
-                            <input type="checkbox" checked={selEsAdicional} onChange={e => setSelEsAdicional(e.target.checked)}
-                              className="accent-[#B3985B] w-4 h-4" />
-                            <span className="text-xs text-gray-400">Técnico adicional <span className="text-gray-600">(fuera de lo cotizado · marcador interno, no aparece en PDFs)</span></span>
-                          </label>
-                          <button onClick={agregarPersonal} disabled={addingPersonal || (!selTecnico && !selRol)}
-                            className="bg-[#B3985B] hover:bg-[#c9a96a] disabled:opacity-40 text-black text-sm font-semibold px-6 py-2 rounded-lg transition-colors">
-                            {addingPersonal ? "Agregando..." : "Agregar técnico a esta jornada"}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                <div className="mt-4">
+                  <NuevaJornada
+                    dias={diasSugeridosJornada}
+                    rolOptions={rolOptions}
+                    onCrear={crearPuestos}
+                    onCerrar={() => setShowAddPersonal(false)}
+                  />
                 </div>
               )}
             </div>
@@ -5914,224 +5602,71 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
               };
 
               // ── Render de tarjeta de técnico ──────────────────────────────────
-              const renderCard = (p: Personal) => {
-                const badge = PART_BADGE[p.participacion ?? "OPERACION"] ?? PART_BADGE.OPERACION;
-                // El rol es del puesto, no de quien lo cubra. Si el puesto llegó
-                // sin rol se pide aquí mismo, para no dejar el registro a medias.
-                const rolPuestoPanel = p.rolTecnico ? (
-                  <p className="text-[11px] text-gray-500 flex items-center gap-1.5">Rol del puesto: <DisciplinaBadge disciplina={disciplinaDePuesto(p.rolTecnico.disciplina, p.rolTecnico.nombre)} compacto /><span className="text-gray-300 font-medium">{p.rolTecnico.nombre}</span></p>
-                ) : (
-                  <div>
-                    <p className="text-[11px] text-amber-400 mb-1">Este puesto no tiene rol definido — elígelo para poder asignar</p>
-                    <Combobox
-                      value={selAsignarRol}
-                      placeholder="— Rol del puesto —"
-                      onChange={v => setSelAsignarRol(v)}
-                      options={rolOptions}
-                      className="w-full bg-[#1a1a1a] border border-amber-800/50 rounded-lg px-2 py-1 text-white text-sm focus:outline-none"
-                    />
-                  </div>
-                );
-                const puedeAsignar = Boolean(p.rolTecnico) || Boolean(selAsignarRol);
-                return (
-                  <div key={p.id} className={`p-4 border-b border-[#0d0d0d] last:border-0 border-l-2 ${p.necesitaRevision ? "border-l-amber-700/60 bg-amber-950/10" : p.confirmado ? "border-l-green-700/60" : "border-l-[#1e1e1e]"}`}>
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div className="flex-1 min-w-0">
-                        {!p.tecnico ? (
-                          asignandoId === p.id ? (
-                            <div className="space-y-2">
-                              {rolPuestoPanel}
-                              <div className="flex items-center gap-2">
-                                <Combobox
-                                  value=""
-                                  disabled={!puedeAsignar}
-                                  placeholder="Buscar técnico..."
-                                  onChange={(v, q) => {
-                                    if (v === "__nuevo__") { setCrearParaSlotId(p.id); setNuevoTecNombre(q); }
-                                    else if (v) { asignarTecnico(p.id, v); }
-                                  }}
-                                  options={[
-                                    { value: "__nuevo__", label: "＋ Registrar nuevo técnico", pin: true },
-                                    ...tecnicos.map(t => ({ value: t.id, label: `${t.nombre} · ${t.rol?.nombre ?? "Sin rol"} · ${t.nivel}` })),
-                                  ]}
-                                  className="flex-1 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1 text-white text-sm focus:outline-none disabled:opacity-40"
-                                />
-                                <button onClick={() => { setAsignandoId(null); setCrearParaSlotId(null); setSelAsignar(""); setSelAsignarRol(""); setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A"); }}
-                                  className="text-gray-500 hover:text-white text-xs shrink-0">Cancelar</button>
-                              </div>
-                              {crearParaSlotId === p.id && (
-                                <div className="p-3 bg-[#0d0d0d] border border-[#333] rounded-lg space-y-2">
-                                  <p className="text-gray-300 text-xs font-semibold">Registrar nuevo técnico</p>
-                                  <input value={nuevoTecNombre} onChange={e => setNuevoTecNombre(e.target.value)} placeholder="Nombre completo *" autoFocus className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" />
-                                  <input value={nuevoTecCelular} onChange={e => setNuevoTecCelular(e.target.value)} placeholder="Celular (WhatsApp)" className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" />
-                                  <div className="flex gap-2">
-                                    <Combobox value={nuevoTecRolId} onChange={v => setNuevoTecRolId(v)} options={[{ value: "", label: "— Especialidad del técnico (opcional) —" }, ...rolOptions]} className="flex-1 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                                    <Combobox value={nuevoTecNivel} onChange={v => setNuevoTecNivel(v)} options={[{ value: "AAA", label: "AAA" }, { value: "AA", label: "AA" }, { value: "A", label: "A" }]} className="w-20 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                                  </div>
-                                  <div className="flex gap-2 pt-1">
-                                    <button onClick={crearTecnicoYAsignar} disabled={creandoTecnico || !nuevoTecNombre.trim()} className="flex-1 bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white text-xs font-semibold py-1.5 rounded-lg transition-colors">{creandoTecnico ? "Guardando..." : "Guardar y asignar"}</button>
-                                    <button onClick={() => { setCrearParaSlotId(null); setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A"); }} className="px-3 text-gray-500 hover:text-white text-xs transition-colors">Cancelar</button>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-gray-500 text-sm">Pendiente de asignar</span>
-                              {p.nivel && <span className={`text-xs font-semibold ${NIVEL_COLORS[p.nivel] ?? "text-gray-400"}`}>{p.nivel}</span>}
-                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-medium ${badge.cls}`}>{badge.label}</span>
-                              {p.necesitaRevision && <span className="px-1.5 py-0.5 rounded border border-amber-700/50 bg-amber-900/20 text-amber-300 text-[10px] font-medium" title="Este puesto ya no está en la cotización: se quitó el rol o bajó la cantidad. No se borró solo — decide si lo quitas.">Ya no está en la cotización</span>}
-                              {hayVariasCotizaciones && p.cotizacion && <span className="px-1.5 py-0.5 rounded border border-[#2a2a2a] bg-[#141414] text-gray-400 text-[10px] font-medium" title="Cotización que paga este puesto. El evento se factura en varias cotizaciones.">{p.cotizacion.numeroCotizacion}</span>}
-                              <button onClick={() => { setAsignandoId(p.id); setSelAsignar(""); setSelAsignarRol(""); setCrearParaSlotId(null); }} className="text-xs text-gray-400 hover:text-white border border-[#333] hover:border-[#555] px-2 py-0.5 rounded transition-colors">Asignar</button>
-                            </div>
-                          )
-                        ) : (
-                          asignandoId === p.id ? (
-                            <div className="space-y-2">
-                              {rolPuestoPanel}
-                              <div className="flex items-center gap-2">
-                                <Combobox
-                                  value={p.tecnico.id}
-                                  disabled={!puedeAsignar}
-                                  placeholder="Cambiar técnico..."
-                                  onChange={(v, q) => {
-                                    if (v === "__nuevo__") { setCrearParaSlotId(p.id); setNuevoTecNombre(q); }
-                                    else if (v) { asignarTecnico(p.id, v); setAsignandoId(null); }
-                                  }}
-                                  options={[
-                                    { value: "__nuevo__", label: "＋ Registrar nuevo técnico", pin: true },
-                                    ...tecnicos.map(t => ({ value: t.id, label: `${t.nombre} · ${t.rol?.nombre ?? "Sin rol"} · ${t.nivel}` })),
-                                  ]}
-                                  className="flex-1 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1 text-white text-sm focus:outline-none disabled:opacity-40"
-                                />
-                                <button onClick={() => { setAsignandoId(null); setCrearParaSlotId(null); setSelAsignarRol(""); }} className="text-gray-500 hover:text-white text-xs shrink-0">Cancelar</button>
-                              </div>
-                              {crearParaSlotId === p.id && (
-                                <div className="p-3 bg-[#0d0d0d] border border-[#333] rounded-lg space-y-2">
-                                  <p className="text-gray-300 text-xs font-semibold">Registrar nuevo técnico</p>
-                                  <input value={nuevoTecNombre} onChange={e => setNuevoTecNombre(e.target.value)} placeholder="Nombre completo *" autoFocus className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" />
-                                  <input value={nuevoTecCelular} onChange={e => setNuevoTecCelular(e.target.value)} placeholder="Celular (WhatsApp)" className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" />
-                                  <div className="flex gap-2">
-                                    <Combobox value={nuevoTecRolId} onChange={v => setNuevoTecRolId(v)} options={[{ value: "", label: "— Especialidad del técnico (opcional) —" }, ...rolOptions]} className="flex-1 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                                    <Combobox value={nuevoTecNivel} onChange={v => setNuevoTecNivel(v)} options={[{ value: "AAA", label: "AAA" }, { value: "AA", label: "AA" }, { value: "A", label: "A" }]} className="w-20 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                                  </div>
-                                  <div className="flex gap-2 pt-1">
-                                    <button onClick={crearTecnicoYAsignar} disabled={creandoTecnico || !nuevoTecNombre.trim()} className="flex-1 bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white text-xs font-semibold py-1.5 rounded-lg transition-colors">{creandoTecnico ? "Guardando..." : "Guardar y asignar"}</button>
-                                    <button onClick={() => { setCrearParaSlotId(null); setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A"); }} className="px-3 text-gray-500 hover:text-white text-xs transition-colors">Cancelar</button>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="text-white text-sm font-medium">{p.tecnico.nombre}</p>
+              const renderCard = (p: Personal) => (
+                <FilaPuesto
+                  key={p.id}
+                  p={p}
+                  roles={roles}
+                  rolOptions={rolOptions}
+                  tecnicos={tecnicos}
+                  zona={proyecto.zona}
+                  verCostos={Boolean(proyecto._canViewTecnicoCosts)}
+                  onPatch={body => patchPersonal(p.id, body)}
+                  onEliminar={async () => { const ok = await confirm({ message: p.tecnico ? `¿Quitar a ${p.tecnico.nombre} del proyecto? Se borrarán también las cuentas por pagar pendientes vinculadas.` : "¿Quitar este puesto?", confirmText: "Quitar", danger: true }); if (ok) eliminarPersonal(p.id); }}
+                  onNuevoTecnico={q => { setCrearParaSlotId(p.id); setNuevoTecNombre(q); }}
+                  disciplina={<DisciplinaBadge disciplina={disciplinaDePuesto(p.rolTecnico?.disciplina, p.rolTecnico?.nombre, p.rolEnEvento)} compacto />}
+                  badges={<>
                               {p.coordinaEnSitio && (
                                 <span className="px-1.5 py-0.5 rounded border border-[#B3985B]/50 bg-[#B3985B]/10 text-[#B3985B] text-[10px] font-medium" title="Manda en sitio: decide los cambios de montaje y es el único que trata con cliente y venue">★ Coordina en sitio</span>
                               )}
-                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-medium ${badge.cls}`}>{badge.label}</span>
                               {p.esAdicional && <span className="px-1.5 py-0.5 rounded border border-fuchsia-800/40 bg-fuchsia-900/20 text-fuchsia-300 text-[10px] font-medium" title="Agregado fuera de lo cotizado — solo visible internamente">Adicional</span>}
                               {p.necesitaRevision && <span className="px-1.5 py-0.5 rounded border border-amber-700/50 bg-amber-900/20 text-amber-300 text-[10px] font-medium" title="Este puesto ya no está en la cotización: se quitó el rol o bajó la cantidad. No se borró solo — decide si lo quitas.">Ya no está en la cotización</span>}
                               {hayVariasCotizaciones && p.cotizacion && <span className="px-1.5 py-0.5 rounded border border-[#2a2a2a] bg-[#141414] text-gray-400 text-[10px] font-medium" title="Cotización que paga este puesto. El evento se factura en varias cotizaciones.">{p.cotizacion.numeroCotizacion}</span>}
-                            </div>
-                          )
-                        )}
-                        <p className="text-gray-500 text-xs mt-0.5 flex items-center gap-1.5 flex-wrap">
-                          <DisciplinaBadge disciplina={disciplinaDePuesto(p.rolTecnico?.disciplina, p.rolTecnico?.nombre, p.rolEnEvento)} />
-                          <span>
-                            {p.rolTecnico?.nombre ?? <span className="text-amber-500">Sin rol de puesto</span>}
-                            {p.rolEnEvento ? ` · ${p.rolEnEvento}` : ""}
-                            {p.jornada ? ` · ${p.jornada}` : ""}
-                          </span>
-                        </p>
-                        {p.responsabilidad && <p className="text-gray-400 text-xs mt-1 leading-relaxed">{p.responsabilidad}</p>}
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {multiEscenario && (
-                          <SelectorEscenario
-                            escenarios={escenarios}
-                            value={p.escenarioId}
-                            onChange={esc => asignarEscenarioPersonal(p.id, esc)}
-                            className="mr-1"
-                          />
-                        )}
-                        {p.tecnico && (
-                          <button
-                            onClick={() => marcarCoordinador(p.id, p.coordinaEnSitio)}
-                            title={!proyecto._canViewTecnicoCosts
-                              ? (p.coordinaEnSitio ? "Quitarle la coordinación en sitio" : "Marcar como quien manda en sitio")
-                              : p.coordinaEnSitio
-                              ? "Quitarle la coordinación en sitio (en todas sus jornadas, junto con su bono de encargado)"
-                              : `Marcar como quien manda en sitio — se marca en todas sus jornadas y el bono de encargado (${fmt(bonosCatalogo?.bonoEncargado ?? 0)}) se suma en una sola`}
-                            className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${p.coordinaEnSitio ? "border-[#B3985B]/60 text-[#B3985B]" : "border-transparent text-gray-700 hover:text-[#B3985B] hover:border-[#333]"}`}>
-                            ★
-                          </button>
-                        )}
-                        {asignandoId !== p.id && (
-                          <button onClick={() => { abrirEditPersonal(p); setAsignandoId(null); }}
-                            className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${editandoPersonalId === p.id ? "border-[#B3985B]/60 text-[#B3985B]" : "border-transparent text-gray-600 hover:text-gray-300 hover:border-[#333]"}`}>
-                            {editandoPersonalId === p.id ? "Editando" : "Editar"}
-                          </button>
-                        )}
-                        <button onClick={async () => { const ok = await confirm({ message: "¿Eliminar este técnico del proyecto? Se borrarán también las cuentas por pagar pendientes vinculadas.", confirmText: "Eliminar", danger: true }); if (ok) eliminarPersonal(p.id); }} title="Eliminar slot" className="text-gray-600 hover:text-red-400 text-base leading-none transition-colors px-1">×</button>
-                      </div>
-                    </div>
-
-                    {/* Formulario edición */}
-                    {editandoPersonalId === p.id && (
-                      <div className="mt-3 p-3 bg-[#0d0d0d] border border-[#B3985B]/20 rounded-lg space-y-3">
-                        <div className="grid grid-cols-2 gap-3">
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Técnico</label>
-                            <Combobox value={editPersonalForm.tecnicoId} onChange={v => { if (v === "__nuevo__") { setNuevoTecEnEdit(true); } else { setNuevoTecEnEdit(false); setEditPersonalForm(prev => ({ ...prev, tecnicoId: v })); } }} options={[{ value: "", label: "— Sin asignar —" }, { value: "__nuevo__", label: "＋ Nuevo técnico..." }, ...tecnicos.map(t => ({ value: t.id, label: `${t.nombre} · ${t.rol?.nombre ?? "Sin rol"}` }))]} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" /></div>
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Rol del puesto</label>
-                            <Combobox value={editPersonalForm.rolTecnicoId} onChange={v => setEditPersonalForm(prev => ({ ...prev, rolTecnicoId: v }))} options={[{ value: "", label: "— Sin rol —" }, ...rolOptions]} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" /></div>
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Participación</label>
-                            <Combobox value={editPersonalForm.participacion} onChange={v => setEditPersonalForm(prev => ({ ...prev, participacion: v }))} options={[{ value: "OPERACION", label: "Operación" }, { value: "MONTAJE", label: "Montaje" }, { value: "DESMONTAJE", label: "Desmontaje" }, { value: "TRANSPORTE", label: "Transporte" }, { value: "OTRO", label: "Otro" }]} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" /></div>
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Jornada</label>
-                            <Combobox value={editPersonalForm.jornada} onChange={v => setEditPersonalForm(prev => ({ ...prev, jornada: v }))} options={[{ value: "CORTA", label: "0–8 hrs" }, { value: "MEDIA", label: "8–12 hrs" }, { value: "LARGA", label: "12+ hrs" }]} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" /></div>
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Nivel</label>
-                            <Combobox value={editPersonalForm.nivel} onChange={v => setEditPersonalForm(prev => ({ ...prev, nivel: v }))} options={[{ value: "AAA", label: "AAA" }, { value: "AA", label: "AA" }, { value: "A", label: "A" }]} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" /></div>
-                          {proyecto._canViewTecnicoCosts && (
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Tarifa acordada ($)</label>
-                            <input type="number" value={editPersonalForm.tarifa} onChange={e => setEditPersonalForm(prev => ({ ...prev, tarifa: e.target.value }))} placeholder="0" className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" /></div>
-                          )}
-                        </div>
-                        {nuevoTecEnEdit && (
-                          <div className="p-3 bg-[#0d0d0d] border border-[#B3985B]/40 rounded-lg space-y-2">
-                            <p className="text-[#B3985B] text-xs font-semibold">Registrar nuevo técnico</p>
-                            <input value={nuevoTecNombre} onChange={e => setNuevoTecNombre(e.target.value)} placeholder="Nombre completo *" autoFocus className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#B3985B]" />
-                            <input value={nuevoTecCelular} onChange={e => setNuevoTecCelular(e.target.value)} placeholder="Celular (WhatsApp)" className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#B3985B]" />
-                            <div className="flex gap-2">
-                              <Combobox value={nuevoTecRolId} onChange={v => setNuevoTecRolId(v)} options={[{ value: "", label: "— Especialidad del técnico (opcional) —" }, ...rolOptions]} className="flex-1 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                              <Combobox value={nuevoTecNivel} onChange={v => setNuevoTecNivel(v)} options={[{ value: "AAA", label: "AAA" }, { value: "AA", label: "AA" }, { value: "A", label: "A" }]} className="w-20 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
-                            </div>
-                            <div className="flex gap-2 pt-1">
-                              <button type="button" onClick={crearTecnicoParaEdit} disabled={creandoTecnico || !nuevoTecNombre.trim()} className="flex-1 bg-[#B3985B] hover:bg-[#c9a96a] disabled:opacity-40 text-black text-xs font-semibold py-1.5 rounded-lg transition-colors">{creandoTecnico ? "Guardando..." : "Guardar y seleccionar"}</button>
-                              <button type="button" onClick={() => { setNuevoTecEnEdit(false); setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A"); }} className="px-3 text-gray-500 hover:text-white text-xs transition-colors">Cancelar</button>
-                            </div>
-                          </div>
-                        )}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Fecha de jornada (override)</label>
-                            <input type="date" value={editPersonalForm.fechaJornada} onChange={e => setEditPersonalForm(prev => ({ ...prev, fechaJornada: e.target.value }))} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#B3985B]" /></div>
-                          <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Rol en el evento</label>
-                            <input value={editPersonalForm.rolEnEvento} onChange={e => setEditPersonalForm(prev => ({ ...prev, rolEnEvento: e.target.value }))} placeholder="Ej: Operador FOH, Iluminación..." className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" /></div>
-                        </div>
-                        <div><label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Descripción · ¿qué hará en el evento?</label>
-                          <textarea value={editPersonalForm.responsabilidad} onChange={e => setEditPersonalForm(prev => ({ ...prev, responsabilidad: e.target.value }))} placeholder="Describe las actividades..." rows={2} className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#555] resize-none" /></div>
-                        <div className="flex gap-2 pt-1">
-                          <button onClick={() => guardarEditPersonal(p.id)} disabled={savingPersonal} className="flex-1 bg-[#B3985B] hover:bg-[#c9a96a] disabled:opacity-40 text-black text-xs font-semibold py-1.5 rounded-lg transition-colors">{savingPersonal ? "Guardando..." : "Guardar cambios"}</button>
-                          <button onClick={() => { setEditandoPersonalId(null); setNuevoTecEnEdit(false); }} className="px-4 text-gray-500 hover:text-white text-xs transition-colors">Cancelar</button>
-                        </div>
-                      </div>
+                  </>}
+                  accionesDerecha={<>
+                    {multiEscenario && (
+                      <SelectorEscenario
+                        escenarios={escenarios}
+                        value={p.escenarioId}
+                        onChange={esc => asignarEscenarioPersonal(p.id, esc)}
+                        className="mr-1"
+                      />
                     )}
-
-                    {/* Actions */}
-                    <div className="flex items-center gap-2 flex-wrap mt-2">
+                    {p.tecnico && (
+                      <button
+                        onClick={() => marcarCoordinador(p.id, p.coordinaEnSitio)}
+                        title={!proyecto._canViewTecnicoCosts
+                          ? (p.coordinaEnSitio ? "Quitarle la coordinación en sitio" : "Marcar como quien manda en sitio")
+                          : p.coordinaEnSitio
+                          ? "Quitarle la coordinación en sitio (en todas sus jornadas, junto con su bono de encargado)"
+                          : `Marcar como quien manda en sitio — se marca en todas sus jornadas y el bono de encargado (${fmt(bonosCatalogo?.bonoEncargado ?? 0)}) se suma en una sola`}
+                        className={`text-xs px-1.5 py-0.5 rounded border transition-colors ${p.coordinaEnSitio ? "border-[#B3985B]/60 text-[#B3985B]" : "border-transparent text-gray-700 hover:text-[#B3985B] hover:border-[#333]"}`}>
+                        ★
+                      </button>
+                    )}
+                  </>}
+                  debajoTecnico={crearParaSlotId === p.id ? <div className="mt-2">
+                                <div className="p-3 bg-[#0d0d0d] border border-[#333] rounded-lg space-y-2">
+                                  <p className="text-gray-300 text-xs font-semibold">Registrar nuevo técnico</p>
+                                  <input value={nuevoTecNombre} onChange={e => setNuevoTecNombre(e.target.value)} placeholder="Nombre completo *" autoFocus className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" />
+                                  <input value={nuevoTecCelular} onChange={e => setNuevoTecCelular(e.target.value)} placeholder="Celular (WhatsApp)" className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-1.5 text-white text-xs focus:outline-none focus:border-[#555]" />
+                                  <div className="flex gap-2">
+                                    <Combobox value={nuevoTecRolId} onChange={v => setNuevoTecRolId(v)} options={[{ value: "", label: "— Especialidad del técnico (opcional) —" }, ...rolOptions]} className="flex-1 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
+                                    <Combobox value={nuevoTecNivel} onChange={v => setNuevoTecNivel(v)} options={[{ value: "AAA", label: "AAA" }, { value: "AA", label: "AA" }, { value: "A", label: "A" }]} className="w-20 bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none" />
+                                  </div>
+                                  <div className="flex gap-2 pt-1">
+                                    <button onClick={crearTecnicoYAsignar} disabled={creandoTecnico || !nuevoTecNombre.trim()} className="flex-1 bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white text-xs font-semibold py-1.5 rounded-lg transition-colors">{creandoTecnico ? "Guardando..." : "Guardar y asignar"}</button>
+                                    <button onClick={() => { setCrearParaSlotId(null); setNuevoTecNombre(""); setNuevoTecCelular(""); setNuevoTecRolId(""); setNuevoTecNivel("A"); }} className="px-3 text-gray-500 hover:text-white text-xs transition-colors">Cancelar</button>
+                                  </div>
+                                </div>
+                  </div> : null}
+                  pie={<>
                       {proyecto._canViewTecnicoCosts && (() => {
                         const bonos = desgloseBonos(p);
                         const total = totalPagoPersonal(p);
                         return (
                           <span className="inline-flex items-baseline gap-1.5">
+                            <span className="text-[10px] uppercase tracking-wider text-gray-600">Total</span>
                             <span className={`text-sm font-medium ${total != null ? "text-gray-300" : "text-gray-600 italic"}`}>
                               {total != null ? fmt(total) : "Sin tarifa"}
                             </span>
@@ -6195,10 +5730,9 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                           </div>
                         );
                       })()}
-                    </div>
-                  </div>
-                );
-              };
+                  </>}
+                />
+              );
 
               // ── Render: bloques por fecha ──────────────────────────────────────
               return (
@@ -6227,66 +5761,22 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                               <button onClick={() => confirmarGrupo(grupo)} className="text-xs text-gray-500 hover:text-green-400 border border-[#2a2a2a] hover:border-green-800/60 px-2 py-0.5 rounded transition-colors">Confirmar todos</button>
                             )}
                             <button
-                              onClick={() => {
-                                if (quickAddFechaId === fecha) {
-                                  setQuickAddFechaId(null);
-                                } else {
-                                  setQuickAddFechaId(fecha);
-                                  setQuickAddPart("OPERACION");
-                                  setQuickAddFecha(esSinFecha ? "" : fecha);
-                                }
-                              }}
+                              onClick={() => setQuickAddFechaId(quickAddFechaId === fecha ? null : fecha)}
                               className={`text-xs border px-2 py-0.5 rounded transition-colors ${quickAddFechaId === fecha ? "border-[#B3985B]/50 text-[#B3985B]" : "border-[#2a2a2a] text-gray-500 hover:text-white hover:border-[#444]"}`}>
-                              {quickAddFechaId === fecha ? "− Cancelar" : "+ Agregar"}
+                              + Jornada este día
                             </button>
                           </div>
                         </div>
-                        {/* Mini-form rápido */}
                         {quickAddFechaId === fecha && (
-                          <div className="mx-4 mb-3 mt-2 p-3 bg-[#0d0d0d] border border-[#B3985B]/20 rounded-lg">
-                            <p className="text-[10px] text-[#B3985B] uppercase tracking-widest font-semibold mb-3">Nuevo slot de técnico</p>
-                            <div className="grid grid-cols-2 gap-3">
-                              <div>
-                                <label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Tipo de participación</label>
-                                <select
-                                  value={quickAddPart}
-                                  onChange={e => setQuickAddPart(e.target.value)}
-                                  className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#B3985B]"
-                                >
-                                  <option value="OPERACION">⚡ Operación (día del evento)</option>
-                                  <option value="MONTAJE">🔧 Montaje (día previo)</option>
-                                  <option value="DESMONTAJE">📦 Desmontaje</option>
-                                  <option value="TRANSPORTE">🚛 Transporte</option>
-                                  <option value="OTRO">✦ Otro</option>
-                                </select>
-                              </div>
-                              <div>
-                                <label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Día de la jornada</label>
-                                <input
-                                  type="date"
-                                  value={quickAddFecha}
-                                  onChange={e => setQuickAddFecha(e.target.value)}
-                                  className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-[#B3985B]"
-                                />
-                                {!quickAddFecha && proyecto.fechaEvento && (
-                                  <button type="button" onClick={() => setQuickAddFecha(proyecto.fechaEvento!.substring(0, 10))} className="mt-1 text-[10px] text-gray-600 hover:text-[#B3985B] transition-colors">
-                                    Usar fecha del evento
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 mt-3">
-                              <button
-                                onClick={async () => {
-                                  await agregarSlotVacio(quickAddPart, quickAddFecha || null);
-                                  setQuickAddFechaId(null);
-                                }}
-                                className="flex-1 bg-[#B3985B] hover:bg-[#c9a96a] text-black text-xs font-semibold py-1.5 rounded-lg transition-colors"
-                              >
-                                Crear slot
-                              </button>
-                              <button onClick={() => setQuickAddFechaId(null)} className="px-3 text-gray-500 hover:text-white text-xs transition-colors">Cancelar</button>
-                            </div>
+                          <div className="mx-4 my-3">
+                            <NuevaJornada
+                              dias={diasSugeridosJornada}
+                              fechaInicial={esSinFecha ? null : fecha}
+                              participacionInicial={diasSugeridosJornada.find(d => d.fecha === fecha)?.participacion ?? "OPERACION"}
+                              rolOptions={rolOptions}
+                              onCrear={crearPuestos}
+                              onCerrar={() => setQuickAddFechaId(null)}
+                            />
                           </div>
                         )}
                         {/* Jornada (montaje → operación → desmontaje) → disciplina (orden del inventario) → nombre */}
@@ -6305,8 +5795,21 @@ export default function ProyectoDetailPage({ params }: { params: Promise<{ id: s
                                 <div key={part}>
                                   <div className="px-4 py-2 bg-[#0d0d0d] border-y border-[#1a1a1a] flex items-center gap-2">
                                     <span className={`text-[11px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border ${badge.cls}`}>{badge.label}</span>
-                                    <span className="text-[10px] text-gray-600">{delPart.length}</span>
+                                    <span className="text-[10px] text-gray-600">{delPart.length} puesto{delPart.length !== 1 ? "s" : ""}</span>
+                                    <button
+                                      onClick={() => setAgregarRolesKey(agregarRolesKey === `${fecha}|${part}` ? null : `${fecha}|${part}`)}
+                                      className={`ml-auto text-xs px-2 py-0.5 rounded border transition-colors ${agregarRolesKey === `${fecha}|${part}` ? "border-[#B3985B]/50 text-[#B3985B]" : "border-[#2a2a2a] text-gray-400 hover:text-[#B3985B] hover:border-[#B3985B]/40"}`}
+                                    >
+                                      + Rol técnico
+                                    </button>
                                   </div>
+                                  {agregarRolesKey === `${fecha}|${part}` && (
+                                    <AgregarRoles
+                                      rolOptions={rolOptions}
+                                      onCrear={filas => crearPuestos(esSinFecha ? null : fecha, part, filas)}
+                                      onCerrar={() => setAgregarRolesKey(null)}
+                                    />
+                                  )}
                                   {agruparPorDisciplina(
                                     delPart,
                                     p => disciplinaDePuesto(p.rolTecnico?.disciplina, p.rolTecnico?.nombre, p.rolEnEvento),

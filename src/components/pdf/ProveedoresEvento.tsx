@@ -128,14 +128,22 @@ function Dato({ lbl, val }: { lbl: string; val: string | null }) {
   );
 }
 
-function Ventana({ fase, v, primera }: { fase: string; v: VentanaProveedor | undefined; primera: boolean }) {
-  const rango = v?.hora ? (v.horaFin ? `${v.hora} – ${v.horaFin}` : v.hora) : null;
+/**
+ * Una ventana solo va al PDF si se capturó algo: hora de inicio, hora de fin o nota.
+ * La fecha no cuenta, porque el formulario la precarga con el día del evento.
+ */
+function ventanaLlena(v: VentanaProveedor | undefined): v is VentanaProveedor {
+  return !!(v && (v.hora || v.horaFin || v.detalle));
+}
+
+function Ventana({ fase, v, primera }: { fase: string; v: VentanaProveedor; primera: boolean }) {
+  const rango = v.hora ? (v.horaFin ? `${v.hora} – ${v.horaFin}` : v.hora) : v.horaFin ? `Hasta ${v.horaFin}` : null;
   return (
     <View style={primera ? s.ventana : [s.ventana, s.ventanaSep]}>
-      <Text style={s.fase}>{TITULO[fase]}</Text>
-      <Text style={rango ? s.hora : s.horaFalta}>{rango ?? "Por definir"}</Text>
-      {v?.fecha ? <Text style={s.fecha}>{v.fecha}</Text> : null}
-      {v?.detalle ? <Text style={s.detalle}>{v.detalle}</Text> : null}
+      <Text style={s.fase}>{TITULO[fase] ?? v.titulo}</Text>
+      {rango ? <Text style={s.hora}>{rango}</Text> : null}
+      {v.fecha ? <Text style={s.fecha}>{v.fecha}</Text> : null}
+      {v.detalle ? <Text style={s.detalle}>{v.detalle}</Text> : null}
     </View>
   );
 }
@@ -154,6 +162,11 @@ export function ProveedoresEvento({
         const porFase = new Map(p.ventanas.map((v) => [v.fase, v]));
         // Una ventana capturada con otra fase (dato viejo) no se pierde: se suma al final.
         const extra = p.ventanas.filter((v) => !FASES.includes(v.fase as (typeof FASES)[number]));
+        // Solo las ventanas con algo capturado; si no hay ninguna, la fila no se pinta.
+        const visibles = [
+          ...FASES.map((f) => porFase.get(f)).filter(ventanaLlena),
+          ...extra.filter(ventanaLlena),
+        ];
         return (
           <View key={i} style={s.card} wrap={false}>
             <View style={s.hd}>
@@ -176,14 +189,13 @@ export function ProveedoresEvento({
               </View>
             )}
 
-            <View style={p.notas ? s.fila : [s.fila, { borderBottomWidth: 0 }]}>
-              {FASES.map((f, fi) => (
-                <Ventana key={f} fase={f} v={porFase.get(f)} primera={fi === 0} />
-              ))}
-              {extra.map((v, vi) => (
-                <Ventana key={`x${vi}`} fase={v.fase} v={{ ...v }} primera={false} />
-              ))}
-            </View>
+            {visibles.length > 0 && (
+              <View style={p.notas ? s.fila : [s.fila, { borderBottomWidth: 0 }]}>
+                {visibles.map((v, vi) => (
+                  <Ventana key={`${v.fase}-${vi}`} fase={v.fase} v={v} primera={vi === 0} />
+                ))}
+              </View>
+            )}
 
             {p.notas ? (
               <View style={s.notas}>
