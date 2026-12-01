@@ -104,7 +104,6 @@ const s = StyleSheet.create({
   tdSub:    { fontSize: 6, color: "#909090", marginTop: 1 },
   tdCant:   { fontSize: 7.5, color: GRAY },
   tdPrecio: { fontSize: 8.5, fontFamily: "Helvetica-Bold", color: GOLD },
-  tdVacio:  { fontSize: 7, color: "#c0c0c0", fontFamily: "Helvetica-Oblique" },
   img:      { width: 34, height: 28, objectFit: "contain" },
   imgVacia: { width: 26, height: 22, borderRadius: 3, backgroundColor: MID },
 
@@ -154,7 +153,6 @@ export interface ListaPreciosPDFData {
   totalEquipos: number;
   totalUnidades: number;
   totalAccesorios: number;
-  sinPrecio: number;
   generadoEn: string;
 }
 
@@ -200,9 +198,7 @@ function Categoria({
         </View>
         <Text style={[s.tdCant, s.cCant]}>{item.cantidad ?? "—"}</Text>
         <View style={s.cPrecio}>
-          {item.precioRenta > 0
-            ? <Text style={s.tdPrecio}>{fmx(item.precioRenta)}</Text>
-            : <Text style={s.tdVacio}>sin precio</Text>}
+          <Text style={s.tdPrecio}>{fmx(item.precioRenta)}</Text>
         </View>
       </View>
     );
@@ -313,9 +309,6 @@ export function ListaPreciosPDF({ data, logoSrc }: { data: ListaPreciosPDFData; 
           <View style={s.divider} />
           <Text style={s.nota}>
             Precio unitario de renta por evento, en pesos mexicanos (MXN) y sin IVA — el mismo que se usa al cotizar.
-            {data.sinPrecio > 0
-              ? ` ${data.sinPrecio} referencia${data.sinPrecio !== 1 ? "s" : ""} aún sin precio asignado; entra${data.sinPrecio !== 1 ? "n" : ""} en $0 al cotizar.`
-              : ""}
           </Text>
         </View>
 

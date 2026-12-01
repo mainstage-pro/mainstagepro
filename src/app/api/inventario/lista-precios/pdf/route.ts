@@ -72,9 +72,12 @@ export async function GET(req: NextRequest) {
   ]);
 
   // La lista es solo de precios: ni costo de proveedor ni margen, para nadie.
+  // Y solo entra lo que tiene precio de renta; lo que no, no aparece.
   const resolveImg = makePdfImageResolver(path.join(process.cwd(), "public"));
+  const equiposConPrecio = equipos.filter(e => e.precioRenta > 0);
+  const accesoriosConPrecio = accesorios.filter(a => (a.precioRenta ?? 0) > 0);
 
-  const equiposItems = await mapEnTandas(equipos, 8, async e => ({
+  const equiposItems = await mapEnTandas(equiposConPrecio, 8, async e => ({
     id: e.id,
     nombre: getEquipoDisplayName(e),
     subtitulo: getEquipoMarcaModelo(e) ? e.descripcion : null,
@@ -86,7 +89,7 @@ export async function GET(req: NextRequest) {
     orden: e.categoria.orden,
   }));
 
-  const accesoriosItems = await mapEnTandas(accesorios, 8, async a => ({
+  const accesoriosItems = await mapEnTandas(accesoriosConPrecio, 8, async a => ({
     id: a.id,
     nombre: a.nombre,
     subtitulo: [a.marca, a.modelo].filter(Boolean).join(" · ") || null,
@@ -96,10 +99,6 @@ export async function GET(req: NextRequest) {
     categoria: a.categoria?.nombre ?? "Sin categoría",
     orden: a.categoria ? 0 : 1,
   }));
-
-  const sinPrecio =
-    equiposItems.filter(e => e.precioRenta <= 0).length +
-    accesoriosItems.filter(a => a.precioRenta <= 0).length;
 
   const logoPath = path.join(process.cwd(), "public", "logo-white.png");
   const logoSrc = fs.existsSync(logoPath)
@@ -117,7 +116,6 @@ export async function GET(req: NextRequest) {
         totalEquipos: equiposItems.length,
         totalUnidades: equiposItems.reduce((t, e) => t + (e.cantidad ?? 0), 0),
         totalAccesorios: accesoriosItems.length,
-        sinPrecio,
         generadoEn: new Date().toISOString(),
       },
     }) as React.ReactElement<React.ComponentProps<typeof Document>>
