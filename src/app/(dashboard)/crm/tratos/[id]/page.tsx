@@ -1586,6 +1586,10 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
       setCambiarCliente(false);
       return;
     }
+    const nuevo = clientesOpciones.find(o => o.value === nuevoClienteId)?.label ?? "el cliente elegido";
+    if (!window.confirm(`¿Cambiar el cliente de este trato a ${nuevo}?\n\nTambién se cambia en sus cotizaciones, proyectos, cuentas por cobrar, movimientos, giras y tareas.`)) {
+      return;
+    }
     setSavingCliente(true);
     const res = await fetch(`/api/tratos/${id}`, {
       method: "PATCH",
@@ -1597,7 +1601,7 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
       const r2 = await fetch(`/api/tratos/${id}`);
       const d2 = await r2.json();
       if (d2.trato) setTrato(d2.trato);
-      toast.success("Cliente actualizado");
+      toast.success("Cliente actualizado en el trato y todo lo ligado");
     } else {
       const d = await res.json().catch(() => ({}));
       toast.error(d.error ?? "Error al cambiar cliente");
@@ -2568,25 +2572,7 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
                 <label className="block text-xs text-gray-400 mb-1">Cliente</label>
                 <Combobox
                   value={trato.cliente.id}
-                  onChange={async (nuevoId) => {
-                    if (!nuevoId || nuevoId === trato.cliente.id) return;
-                    setSavingCliente(true);
-                    const res = await fetch(`/api/tratos/${id}`, {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ clienteId: nuevoId }),
-                    });
-                    if (res.ok) {
-                      const r2 = await fetch(`/api/tratos/${id}`);
-                      const d2 = await r2.json();
-                      if (d2.trato) setTrato(d2.trato);
-                      toast.success("Cliente actualizado");
-                    } else {
-                      const d = await res.json().catch(() => ({}));
-                      toast.error(d.error ?? "Error al cambiar cliente");
-                    }
-                    setSavingCliente(false);
-                  }}
+                  onChange={(nuevoId) => { void confirmarCambioCliente(nuevoId); }}
                   options={clientesOpciones}
                   placeholder={clientesOpciones.length === 0 ? "Cargando clientes..." : "Buscar cliente..."}
                   disabled={savingCliente}
@@ -2733,7 +2719,34 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
         <div className="ms-stat-card">
           <div className="flex items-center justify-between mb-3">
             <p className="text-[10px] text-gray-600 uppercase tracking-wider">Cliente</p>
+            {!cambiarCliente && (
+              <button
+                type="button"
+                onClick={() => { void abrirCambiarCliente(); }}
+                className="text-[11px] text-gray-500 hover:text-[#B3985B] transition-colors"
+              >
+                Cambiar
+              </button>
+            )}
           </div>
+          {cambiarCliente && (
+            <div className="mb-3 space-y-2">
+              <Combobox
+                value={trato.cliente.id}
+                onChange={(nuevoId) => { void confirmarCambioCliente(nuevoId); }}
+                options={clientesOpciones}
+                placeholder={clientesOpciones.length === 0 ? "Cargando clientes..." : "Buscar cliente..."}
+                disabled={savingCliente}
+                className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]"
+              />
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] text-gray-600">Se cambia también en cotizaciones, proyectos y finanzas.</p>
+                <button type="button" onClick={() => setCambiarCliente(false)} className="text-[11px] text-gray-500 hover:text-white">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
           <Link href={`/crm/clientes/${trato.cliente.id}`} className="text-white font-semibold text-sm hover:text-[#B3985B] transition-colors block">
             {trato.cliente.nombre}
           </Link>

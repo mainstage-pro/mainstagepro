@@ -6,6 +6,8 @@ import { ensureProcesoVentaColumns, ensureMultidiaColumns, ensureNavegacionColum
 import { defaultEtapaInterna, esEtapaInternaValida } from "@/lib/etapasInternas";
 import { parsePerfiles, serializePerfiles, MAX_PERFILES } from "@/lib/proceso/perfiles";
 import { parseServicios, serializeServicios, espejoTipoServicio, serviciosDesdeTipo } from "@/lib/servicios-trato";
+import { cascadaCambioClienteTrato } from "@/lib/cambiar-cliente-trato";
+import { logActividad } from "@/lib/actividad";
 
 // Migración lazy YA APLICADA en prod (verificado 2026-08-19: tratos.vendedorId,
 // briefToken, briefRecibidoEn, requiereRevision, momentoContratacion y
@@ -244,11 +246,49 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
   }
 
+  // ── Cambio de cliente: validar y recordar el anterior para la cascada ───────
+  let clienteCambio: { prev: string; next: string } | null = null;
+  if ("clienteId" in body) {
+    const nextCli = typeof body.clienteId === "string" ? body.clienteId : "";
+    if (!nextCli) {
+      // clienteId es obligatorio en el trato: no se puede dejar vacío.
+      delete data.clienteId;
+    } else {
+      const [actualCli, existe] = await Promise.all([
+        prisma.trato.findUnique({ where: { id }, select: { clienteId: true } }),
+        prisma.cliente.findUnique({ where: { id: nextCli }, select: { id: true } }),
+      ]);
+      if (!existe) return NextResponse.json({ error: "Cliente no encontrado" }, { status: 404 });
+      if (actualCli && actualCli.clienteId !== nextCli) {
+        clienteCambio = { prev: actualCli.clienteId, next: nextCli };
+      }
+    }
+  }
+
   const trato = await prisma.trato.update({
     where: { id },
     data,
     include: { cliente: { select: { nombre: true } } },
   });
+
+  // ── Cascada del cliente a todo lo que nació del trato ───────────────────────
+  if (clienteCambio) {
+    const resumen = await cascadaCambioClienteTrato(id, clienteCambio.prev, clienteCambio.next);
+    // Si la venta ya está cerrada, el nuevo cliente nos compró: es cliente.
+    if (trato.etapa === "VENTA_CERRADA") {
+      await prisma.cliente.update({ where: { id: clienteCambio.next }, data: { esProspecto: false } });
+    }
+    await logActividad(
+      session.id,
+      "EDITAR",
+      "trato",
+      id,
+      `Cliente del trato cambiado a ${trato.cliente?.nombre ?? clienteCambio.next}` +
+        (resumen
+          ? ` (${resumen.cotizaciones} cotizaciones, ${resumen.proyectos} proyectos, ${resumen.cuentasCobrar} CxC, ${resumen.movimientos} movimientos)`
+          : ""),
+    ).catch(() => {});
+  }
 
   // ── Perfil del trato: si es nuevo para el cliente, agregarlo (hasta 3) ───────
   if ("perfilProspecto" in body && body.perfilProspecto) {
