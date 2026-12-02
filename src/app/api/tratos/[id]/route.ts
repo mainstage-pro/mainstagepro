@@ -18,6 +18,11 @@ import { logActividad } from "@/lib/actividad";
 async function ensureVendedorId() {}
 async function ensureBriefCols() {}
 
+const CLIENTE_SELECT = {
+  id: true, nombre: true, empresa: true, tipoCliente: true, clasificacion: true,
+  perfilProspecto: true, perfilesProspecto: true, telefono: true, correo: true,
+} as const;
+
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -31,7 +36,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const trato = await prisma.trato.findUnique({
     where: { id },
     include: {
-      cliente: { select: { id: true, nombre: true, empresa: true, tipoCliente: true, clasificacion: true, perfilProspecto: true, perfilesProspecto: true, telefono: true, correo: true } },
+      cliente: { select: CLIENTE_SELECT },
       responsable: { select: { id: true, name: true } },
       vendedor: { select: { id: true, name: true } },
       vendedorOrigen: { select: { id: true, name: true } },
@@ -268,7 +273,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const trato = await prisma.trato.update({
     where: { id },
     data,
-    include: { cliente: { select: { nombre: true } } },
+    // La ficha completa del cliente: la página mezcla esta respuesta en su estado
+    // ({...prev, ...d.trato}); si solo viniera el nombre, el teléfono, correo y
+    // WhatsApp desaparecían de la pantalla tras cualquier guardado.
+    include: { cliente: { select: CLIENTE_SELECT } },
   });
 
   // ── Cascada del cliente a todo lo que nació del trato ───────────────────────

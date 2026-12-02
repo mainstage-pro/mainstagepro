@@ -11,6 +11,7 @@ import { useConfirm } from "@/components/Confirm";
 import { SkeletonPage } from "@/components/Skeleton";
 import { useCelebration } from "@/components/CelebrationToast";
 import { Combobox } from "@/components/Combobox";
+import { BuscadorCliente, type ClienteEncontrado } from "@/components/BuscadorCliente";
 import { BackButton } from "@/components/BackButton";
 import { EtapaInternaBar, EtapaInternaSelect } from "@/components/crm/EtapaInternaBar";
 import TareasTratoTab from "./TareasTratoTab";
@@ -857,7 +858,6 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
   const [skipGate, setSkipGate] = useState(false);
   // Cambiar cliente del trato
   const [cambiarCliente, setCambiarCliente] = useState(false);
-  const [clientesOpciones, setClientesOpciones] = useState<{ value: string; label: string }[]>([]);
   const [savingCliente, setSavingCliente] = useState(false);
   const autoSaveDiscTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSaveScoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1036,22 +1036,11 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
     fetch("/api/usuarios-activos").then(r => r.json()).then(d => setUsuarios(d.usuarios ?? []));
   }, []);
 
-  // Al abrir el modal de edición: sincroniza el formulario con el trato actual
-  // y carga la lista de clientes para el selector (si aún no está cargada).
+  // Al abrir el modal de edición: sincroniza el formulario con el trato actual.
   useEffect(() => {
+    setCambiarCliente(false);
     if (!editando) return;
     if (trato) setForm(trato);
-    if (clientesOpciones.length === 0) {
-      fetch("/api/clientes")
-        .then(r => r.json())
-        .then(d => setClientesOpciones(
-          (d.clientes ?? []).map((c: { id: string; nombre: string; empresa: string | null }) => ({
-            value: c.id,
-            label: c.empresa ? `${c.nombre} — ${c.empresa}` : c.nombre,
-          }))
-        ))
-        .catch(() => {});
-    }
   }, [editando]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -1567,47 +1556,35 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
     setSaving(false);
   }
 
-  async function abrirCambiarCliente() {
-    if (clientesOpciones.length === 0) {
-      const r = await fetch("/api/clientes");
-      const d = await r.json();
-      setClientesOpciones(
-        (d.clientes ?? []).map((c: { id: string; nombre: string; empresa: string | null }) => ({
-          value: c.id,
-          label: c.empresa ? `${c.nombre} — ${c.empresa}` : c.nombre,
-        }))
-      );
-    }
-    setCambiarCliente(true);
-  }
-
-  async function confirmarCambioCliente(nuevoClienteId: string) {
-    if (!nuevoClienteId || nuevoClienteId === trato?.cliente.id) {
+  async function confirmarCambioCliente(nuevo: ClienteEncontrado) {
+    if (nuevo.id === trato?.cliente.id) {
       setCambiarCliente(false);
       return;
     }
-    const nuevo = clientesOpciones.find(o => o.value === nuevoClienteId)?.label ?? "el cliente elegido";
-    if (!window.confirm(`¿Cambiar el cliente de este trato a ${nuevo}?\n\nTambién se cambia en sus cotizaciones, proyectos, cuentas por cobrar, movimientos, giras y tareas.`)) {
+    if (!window.confirm(`¿Cambiar el cliente de este trato a ${nuevo.nombre}?\n\nTambién se cambia en sus cotizaciones, proyectos, cuentas por cobrar, movimientos, giras y tareas.`)) {
       return;
     }
     setSavingCliente(true);
     const res = await fetch(`/api/tratos/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ clienteId: nuevoClienteId }),
+      body: JSON.stringify({ clienteId: nuevo.id }),
     });
     if (res.ok) {
-      // Reload full trato to get updated cliente object
+      // Se recarga el trato completo para traer la ficha del cliente nuevo.
       const r2 = await fetch(`/api/tratos/${id}`);
       const d2 = await r2.json();
-      if (d2.trato) setTrato(d2.trato);
+      if (d2.trato) {
+        setTrato(d2.trato);
+        setForm(f => ({ ...f, cliente: d2.trato.cliente }));
+      }
       toast.success("Cliente actualizado en el trato y todo lo ligado");
+      setCambiarCliente(false);
     } else {
       const d = await res.json().catch(() => ({}));
       toast.error(d.error ?? "Error al cambiar cliente");
     }
     setSavingCliente(false);
-    setCambiarCliente(false);
   }
 
   async function generarFormToken() {
@@ -2570,14 +2547,23 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Cliente</label>
-                <Combobox
-                  value={trato.cliente.id}
-                  onChange={(nuevoId) => { void confirmarCambioCliente(nuevoId); }}
-                  options={clientesOpciones}
-                  placeholder={clientesOpciones.length === 0 ? "Cargando clientes..." : "Buscar cliente..."}
-                  disabled={savingCliente}
-                  className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]"
-                />
+                {cambiarCliente ? (
+                  <BuscadorCliente
+                    excluirId={trato.cliente.id}
+                    onElegir={(c) => { void confirmarCambioCliente(c); }}
+                    disabled={savingCliente}
+                  />
+                ) : (
+                  <div className="flex items-center justify-between bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2">
+                    <span className="text-white text-sm truncate">
+                      {trato.cliente.nombre}{trato.cliente.empresa ? ` — ${trato.cliente.empresa}` : ""}
+                    </span>
+                    <button type="button" onClick={() => setCambiarCliente(true)}
+                      className="text-[11px] text-gray-500 hover:text-[#B3985B] transition-colors shrink-0 ml-2">
+                      Cambiar
+                    </button>
+                  </div>
+                )}
               </div>
               {/* Identidad comercial — fusionado del wizard (Fase 5). Los datos del
                   evento (brief) se editan en Descubrimiento, no aquí. */}
@@ -2722,7 +2708,7 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
             {!cambiarCliente && (
               <button
                 type="button"
-                onClick={() => { void abrirCambiarCliente(); }}
+                onClick={() => setCambiarCliente(true)}
                 className="text-[11px] text-gray-500 hover:text-[#B3985B] transition-colors"
               >
                 Cambiar
@@ -2731,13 +2717,10 @@ export default function TratoDetailPage({ params }: { params: Promise<{ id: stri
           </div>
           {cambiarCliente && (
             <div className="mb-3 space-y-2">
-              <Combobox
-                value={trato.cliente.id}
-                onChange={(nuevoId) => { void confirmarCambioCliente(nuevoId); }}
-                options={clientesOpciones}
-                placeholder={clientesOpciones.length === 0 ? "Cargando clientes..." : "Buscar cliente..."}
+              <BuscadorCliente
+                excluirId={trato.cliente.id}
+                onElegir={(c) => { void confirmarCambioCliente(c); }}
                 disabled={savingCliente}
-                className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-[#B3985B]"
               />
               <div className="flex items-center justify-between">
                 <p className="text-[10px] text-gray-600">Se cambia también en cotizaciones, proyectos y finanzas.</p>
