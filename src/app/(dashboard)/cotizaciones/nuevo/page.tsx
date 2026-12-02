@@ -3410,8 +3410,16 @@ function CotizadorForm() {
               <div className="border border-[#222] rounded-lg overflow-hidden">
                 {lineasOcasional.map(l => (
                   <div key={l.id} className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-[#111] last:border-0">
-                    <p className="w-full min-w-0 truncate text-white text-sm sm:w-auto sm:flex-1">{l.descripcion}</p>
-                    <span className="text-gray-500 text-xs shrink-0">×{l.cantidad} · {l.dias}d · {formatCurrency(l.precioUnitario)}</span>
+                    <input value={l.descripcion}
+                      onChange={e => { const d = e.target.value; setLineasOcasional(pr => pr.map(x => x.id === l.id ? { ...x, descripcion: d } : x)); }}
+                      title="Descripción"
+                      className="w-full min-w-0 bg-transparent border border-transparent hover:border-[#2a2a2a] focus:border-[#B3985B] rounded px-1 py-1 text-white text-sm focus:outline-none sm:w-auto sm:flex-1" />
+                    <NumSelect value={l.cantidad} onChange={v => { const c = parseFloat(v) || 1; setLineasOcasional(pr => pr.map(x => x.id === l.id ? { ...x, cantidad: c, subtotal: x.precioUnitario * c * x.dias } : x)); }} max={50} className="w-14 py-1" title="Cantidad" />
+                    <NumSelect value={l.dias} onChange={v => { const d = parseInt(v) || 1; setLineasOcasional(pr => pr.map(x => x.id === l.id ? { ...x, dias: d, subtotal: x.precioUnitario * x.cantidad * d } : x)); }} max={10} className="w-14 py-1" title="Días" />
+                    <input type="number" min="0" value={l.precioUnitario}
+                      onChange={e => { const p = parseFloat(e.target.value) || 0; setLineasOcasional(pr => pr.map(x => x.id === l.id ? { ...x, precioUnitario: p, subtotal: p * x.cantidad * x.dias } : x)); }}
+                      title="Precio unitario"
+                      className="w-22 bg-[#1a1a1a] border border-[#2a2a2a] rounded px-2 py-1 text-white text-sm text-right focus:outline-none focus:border-[#B3985B]" />
                     <span className="ml-auto w-22 text-right text-white text-sm font-medium shrink-0 sm:ml-0">{formatCurrency(l.subtotal)}</span>
                     <button onClick={() => setLineasOcasional(p => p.filter(x => x.id !== l.id))} className="text-gray-600 hover:text-red-400 text-lg leading-none shrink-0">×</button>
                   </div>
