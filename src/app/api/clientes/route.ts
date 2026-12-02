@@ -76,7 +76,10 @@ export async function GET(request: NextRequest) {
 
   const { searchParams } = new URL(request.url);
   const q = searchParams.get("q")?.trim() || null;
-  const limit = parseInt(searchParams.get("limit") || "200");
+  // Sin `limit` se devuelven todos: los selectores de cliente cargan esta lista
+  // completa y filtran en el navegador; con un corte de 200 en orden alfabético,
+  // los clientes del final del abecedario (o recién registrados) no aparecían.
+  const limit = Math.min(parseInt(searchParams.get("limit") || "5000") || 5000, 5000);
 
   const idsCoincidentes = q
     ? await idsPorTexto("Cliente", ["nombre", "empresa", "telefono"], q)
