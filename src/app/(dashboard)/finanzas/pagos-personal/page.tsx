@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { BotonDescarga } from "@/components/BotonDescarga";
 import Link from "next/link";
 import { Combobox } from "@/components/Combobox";
@@ -147,6 +147,15 @@ const METODOS = [
   { value: "TARJETA", label: "Tarjeta" },
 ];
 
+// Opciones del buscador de técnicos: "Sin asignar" fijo arriba para poder
+// desasignar aunque se esté buscando.
+function tecnicoOptions(tecnicos: { id: string; nombre: string }[]) {
+  return [
+    { value: "", label: "Sin asignar", pin: true },
+    ...tecnicos.map(t => ({ value: t.id, label: t.nombre })),
+  ];
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 
@@ -216,9 +225,9 @@ function EditablePersonalRow({
     onEdit(pp.id, { rolTecnicoId: e.target.value || null }, pp);
   };
 
-  const handleTecnicoChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const handleTecnicoChange = (value: string) => {
     setEditingTecnico(false);
-    onEdit(pp.id, { tecnicoId: e.target.value || null }, pp);
+    onEdit(pp.id, { tecnicoId: value || null }, pp);
   };
 
   const handleMontoBlur = () => {
@@ -277,18 +286,16 @@ function EditablePersonalRow({
           onClick={() => { if (!editingTecnico) setEditingTecnico(true); }}
         >
           {editingTecnico ? (
-            <select 
-              autoFocus
-              value={merged.tecnicoId || ""}
-              onChange={handleTecnicoChange}
-              onBlur={() => setEditingTecnico(false)}
-              className="w-full bg-[#1a1a1a] border border-[#333] text-white text-xs rounded px-1 py-0.5 focus:outline-none focus:border-[#B3985B]"
-            >
-              <option value="">Sin asignar</option>
-              {tecnicos.map(t => (
-                <option key={t.id} value={t.id}>{t.nombre}</option>
-              ))}
-            </select>
+            <div onBlur={() => setTimeout(() => setEditingTecnico(false), 200)}>
+              <Combobox
+                autoFocus
+                value={merged.tecnicoId || ""}
+                onChange={handleTecnicoChange}
+                options={tecnicoOptions(tecnicos)}
+                placeholder="Buscar técnico..."
+                className="w-full bg-[#1a1a1a] border border-[#333] text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-[#B3985B]"
+              />
+            </div>
           ) : (
             <p className={`text-sm truncate ${merged.tecnicoId ? "text-white" : "text-yellow-500 italic"}`}>
               {displayTecnico}
@@ -581,66 +588,60 @@ export default function PagosPersonalPage() {
   const [pagoCuenta, setPagoCuenta] = useState("");
   const [pagoReferencia, setPagoReferencia] = useState("");
 
-  const handleEdit = useCallback((id: string, changes: Partial<PersonalSlot>, originalRow?: PersonalSlot) => {
-    setPendingEdits(prev => {
-      const existing = prev[id] || {};
-      const updated = { ...existing, ...changes };
-      
-      if (originalRow) {
-        const cleaned = { ...updated };
-        let hasChanges = false;
-        for (const key of Object.keys(cleaned)) {
-          // Normalize null vs empty string for notas
-          let updatedVal = cleaned[key as keyof PersonalSlot];
-          let origVal = originalRow[key as keyof PersonalSlot];
-          
-          if (key === 'notas') {
-            if (updatedVal === "") updatedVal = null;
-            if (origVal === "") origVal = null;
-          }
-          
-          if (updatedVal === origVal) {
-            delete cleaned[key as keyof PersonalSlot];
-          } else {
-            hasChanges = true;
-          }
-        }
-        
-        if (!hasChanges) {
-          const next = { ...prev };
-          delete next[id];
-          return next;
-        }
-        return { ...prev, [id]: cleaned };
-      }
-      
-      return { ...prev, [id]: updated };
-    });
-  }, []);
-  
-  async function saveBatchChanges() {
-    if (Object.keys(pendingEdits).length === 0) return;
-    setSavingBatch(true);
-    try {
-      const promises = Object.entries(pendingEdits).map(async ([personalId, changes]) => {
-        let proyectoId = "";
-        data?.proyectos.forEach(p => {
-          if (p.personal.some(pp => pp.id === personalId)) proyectoId = p.id;
-        });
-        if (!proyectoId) return;
+  // Guardado inmediato: cada cambio se manda al servidor en cuanto se hace.
+  // `pendingEdits` queda solo como capa optimista mientras viaja el PATCH y
+  // se refrescan los datos (para que la fila no "brinque" al valor viejo).
+  const dataRef = useRef<CicloData | null>(null);
+  dataRef.current = data;
+  const enVuelo = useRef(0);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-        await fetch(`/api/proyectos/${proyectoId}/personal/${personalId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(changes),
-        });
-      });
-      await Promise.all(promises);
-      setPendingEdits({});
-      await load();
-    } finally {
-      setSavingBatch(false);
+  function handleEdit(id: string, changes: Partial<PersonalSlot>, originalRow?: PersonalSlot) {
+    // Quita lo que no cambió respecto al valor guardado
+    const diff: Partial<PersonalSlot> = {};
+    for (const [key, val] of Object.entries(changes)) {
+      let nuevo = val as unknown;
+      let orig = originalRow ? (originalRow[key as keyof PersonalSlot] as unknown) : undefined;
+      if (key === "notas") {
+        if (nuevo === "") nuevo = null;
+        if (orig === "") orig = null;
+      }
+      if (!originalRow || nuevo !== orig) (diff as Record<string, unknown>)[key] = nuevo;
     }
+    if (Object.keys(diff).length === 0) return;
+
+    const proyectoId = dataRef.current?.proyectos.find(p => p.personal.some(pp => pp.id === id))?.id;
+    if (!proyectoId) return;
+
+    setPendingEdits(prev => ({ ...prev, [id]: { ...(prev[id] || {}), ...diff } }));
+    enVuelo.current += 1;
+    setSavingBatch(true);
+
+    fetch(`/api/proyectos/${proyectoId}/personal/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(diff),
+    })
+      .then(async res => {
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          alert(err.error || "No se pudo guardar el cambio");
+        }
+      })
+      .catch(() => alert("Error de conexión: el cambio no se guardó"))
+      .finally(() => {
+        enVuelo.current -= 1;
+        // Un solo refresco cuando terminan todos los guardados (p. ej. "Aplicar a todos")
+        if (refreshTimer.current) clearTimeout(refreshTimer.current);
+        refreshTimer.current = setTimeout(async () => {
+          if (enVuelo.current > 0) return;
+          await refrescarSilencioso();
+          if (enVuelo.current === 0) {
+            setPendingEdits({});
+            setSavingBatch(false);
+          }
+        }, 250);
+      });
   }
 
 
@@ -651,6 +652,14 @@ export default function PagosPersonalPage() {
     setData(d);
     setLoading(false);
   }, [queryPeriodo]);
+
+  // Igual que load() pero sin poner la página en "cargando" (no parpadea).
+  async function refrescarSilencioso() {
+    try {
+      const res = await fetch(`/api/pagos-personal?${queryPeriodo}`);
+      if (res.ok) setData(await res.json());
+    } catch { /* el próximo load lo corrige */ }
+  }
 
   function activarRango() {
     if (!rangoDesde || !rangoHasta) {
@@ -1051,20 +1060,10 @@ export default function PagosPersonalPage() {
       </div>
 
       
-      {/* Floating Save Batch Button */}
-      {Object.keys(pendingEdits).length > 0 && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#0d0d0d] border border-[#333] shadow-2xl rounded-xl p-4 flex items-center gap-4 animate-in slide-in-from-bottom-5">
-          <div>
-            <p className="text-white text-sm font-semibold">{Object.keys(pendingEdits).length} fila(s) con cambios</p>
-            <p className="text-gray-400 text-xs">Sin guardar</p>
-          </div>
-          <button 
-            onClick={saveBatchChanges}
-            disabled={savingBatch}
-            className="px-4 py-2 bg-[#B3985B] hover:bg-[#c9a96a] text-black font-semibold text-sm rounded-lg transition-colors disabled:opacity-50"
-          >
-            {savingBatch ? "Guardando..." : "Guardar todo"}
-          </button>
+      {/* Indicador de guardado automático */}
+      {savingBatch && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#0d0d0d] border border-[#333] shadow-2xl rounded-xl px-4 py-2.5 text-xs text-gray-300">
+          Guardando...
         </div>
       )}
 
@@ -1286,16 +1285,13 @@ export default function PagosPersonalPage() {
                             {inlineSlotGroup === `${p.id}-${key}` ? (
                               <div className="grid grid-cols-[1fr_1fr_90px_100px_72px_32px] gap-2 px-4 py-2 bg-[#181818] border-b border-[#222] items-center animate-in fade-in">
                                 <div>
-                                  <select
+                                  <Combobox
                                     value={inlineSlotForm.tecnicoId}
-                                    onChange={e => setInlineSlotForm(f => ({ ...f, tecnicoId: e.target.value }))}
-                                    className="w-full bg-[#111] border border-[#333] text-white text-xs rounded px-1.5 py-1 focus:outline-none focus:border-[#B3985B]"
-                                  >
-                                    <option value="">Sin asignar</option>
-                                    {data.tecnicos.map(t => (
-                                      <option key={t.id} value={t.id}>{t.nombre}</option>
-                                    ))}
-                                  </select>
+                                    onChange={v => setInlineSlotForm(f => ({ ...f, tecnicoId: v }))}
+                                    options={tecnicoOptions(data.tecnicos)}
+                                    placeholder="Buscar técnico..."
+                                    className="w-full bg-[#111] border border-[#333] text-white text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-[#B3985B]"
+                                  />
                                 </div>
                                 <div>
                                   <select
@@ -1433,16 +1429,13 @@ export default function PagosPersonalPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                         <div>
                           <label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Técnico</label>
-                          <select
+                          <Combobox
                             value={nuevoExtraForm.tecnicoId}
-                            onChange={e => setNuevoExtraForm(prev => ({ ...prev, tecnicoId: e.target.value }))}
-                            className="w-full bg-[#1a1a1a] border border-[#333] text-white text-xs rounded px-2 py-1.5 focus:outline-none focus:border-[#B3985B]"
-                          >
-                            <option value="">— Sin asignar —</option>
-                            {data.tecnicos.map(t => (
-                              <option key={t.id} value={t.id}>{t.nombre}</option>
-                            ))}
-                          </select>
+                            onChange={v => setNuevoExtraForm(prev => ({ ...prev, tecnicoId: v }))}
+                            options={tecnicoOptions(data.tecnicos)}
+                            placeholder="Buscar técnico..."
+                            className="w-full bg-[#1a1a1a] border border-[#333] text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-[#B3985B]"
+                          />
                         </div>
                         <div>
                           <label className="text-[10px] text-gray-500 uppercase tracking-wide block mb-1">Rol</label>

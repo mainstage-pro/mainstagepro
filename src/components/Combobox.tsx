@@ -27,6 +27,8 @@ interface Props {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  // Abre la lista en cuanto se monta (para editores de clic-para-editar).
+  autoFocus?: boolean;
 }
 
 export function Combobox({
@@ -37,6 +39,7 @@ export function Combobox({
   placeholder = "Seleccionar...",
   className = "",
   disabled = false,
+  autoFocus = false,
 }: Props) {
   const selectedLabel = options.find(o => o.value === value)?.label ?? "";
   const [query, setQuery] = useState(selectedLabel);
@@ -80,6 +83,10 @@ export function Combobox({
       zIndex: 9999,
     });
   }
+
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // `position: fixed` no sigue al scroll: hay que recolocar el panel mientras está abierto.
   useEffect(() => {
