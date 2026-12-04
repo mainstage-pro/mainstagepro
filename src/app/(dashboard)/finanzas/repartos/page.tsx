@@ -419,22 +419,28 @@ function PagarCuotaModal({
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
+    monto: String(cuota.monto),
     cuentaId: "",
     metodoPago: "TRANSFERENCIA",
     fecha: new Date().toISOString().split("T")[0]
   });
+  const fmtMXN = (n: number) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(n);
+  const montoNum = parseFloat(form.monto);
+  const montoValido = Number.isFinite(montoNum) && montoNum > 0 && montoNum <= cuota.monto + 0.001;
+  const saldo = montoValido ? Math.round((cuota.monto - montoNum) * 100) / 100 : cuota.monto;
 
   async function pagar() {
     if (!form.cuentaId || !form.fecha) { toast.error("Completa la fecha y cuenta"); return; }
+    if (!montoValido) { toast.error(`El monto debe ser mayor a cero y no exceder ${fmtMXN(cuota.monto)}`); return; }
     setSaving(true);
     const res = await fetch(`/api/finanzas/repartos/cuotas/${cuota.id}/pagar`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form)
+      body: JSON.stringify({ ...form, monto: montoNum })
     });
     setSaving(false);
     if (res.ok) {
-      toast.success("Cuota pagada correctamente");
+      toast.success(saldo > 0.009 ? `Abono registrado · quedan ${fmtMXN(saldo)} pendientes` : "Cuota pagada correctamente");
       onSaved();
       onClose();
     } else {
@@ -453,9 +459,17 @@ function PagarCuotaModal({
         <div className="p-5 space-y-4">
           <div>
             <label className="text-gray-500 text-xs block mb-1">Monto a pagar</label>
-            <div className="w-full bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg px-3 py-2 text-sm text-white font-semibold">
-              {new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cuota.monto)}
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500">$</span>
+              <input type="number" inputMode="decimal" min={0} max={cuota.monto} step="0.01"
+                value={form.monto} onChange={e => setForm(p => ({ ...p, monto: e.target.value }))}
+                className="w-full bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg pl-7 pr-3 py-2 text-sm text-white font-semibold focus:border-[#B3985B] outline-none" />
             </div>
+            <p className="text-[11px] mt-1 text-gray-500">
+              Total de la cuota: {fmtMXN(cuota.monto)}
+              {montoValido && saldo > 0.009 && <span className="text-orange-400"> · quedarán {fmtMXN(saldo)} pendientes</span>}
+              {!montoValido && form.monto !== "" && <span className="text-red-400"> · monto inválido</span>}
+            </p>
           </div>
           <div>
             <label className="text-gray-500 text-xs block mb-1">Cuenta de origen</label>
@@ -488,7 +502,7 @@ function PagarCuotaModal({
           <button onClick={onClose} className="flex-1 py-2.5 rounded-xl border border-[#2a2a2a] text-gray-400 text-sm hover:text-white transition-colors">Cancelar</button>
           <button onClick={pagar} disabled={saving}
             className="flex-1 py-2.5 rounded-xl bg-green-500 text-black font-semibold text-sm hover:bg-green-400 transition-colors disabled:opacity-50">
-            {saving ? "Procesando..." : "Registrar Pago"}
+            {saving ? "Procesando..." : montoValido && saldo > 0.009 ? "Registrar Abono" : "Registrar Pago"}
           </button>
         </div>
       </div>
