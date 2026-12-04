@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { sincronizarPeriodoDeCxP } from "@/lib/gastos-recurrentes";
 import { ensureCuentaPagarCategoria } from "@/lib/mantenimiento-costo";
 import { getCategoriaSueldosYSalarios, getCategoriaPersonalFreelance } from "@/lib/nomina-pagos";
 import { tipoMovimientoPagoCxP, asegurarTipoDevolucionPrestamo } from "@/lib/prestamos-capital";
@@ -77,6 +78,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         cuentaOrigenId: cuentaId || undefined,
       },
     });
+    await sincronizarPeriodoDeCxP(tx, id);
 
     if (liquidado && cxp.pagoNomina) {
       await tx.pagoNomina.update({

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { sincronizarPeriodoDeCxP } from "@/lib/gastos-recurrentes";
 
 export async function DELETE(
   _req: NextRequest,
@@ -43,6 +44,7 @@ export async function DELETE(
         fechaPagoReal: liquidado ? new Date() : null,
       },
     });
+    await sincronizarPeriodoDeCxP(tx, id);
 
     if (!liquidado && cxp?.pagoNomina) {
       await tx.pagoNomina.update({

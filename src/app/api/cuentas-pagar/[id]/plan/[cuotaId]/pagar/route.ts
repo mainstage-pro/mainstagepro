@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { sincronizarPeriodoDeCxP } from "@/lib/gastos-recurrentes";
 import { tipoMovimientoPagoCxP, asegurarTipoDevolucionPrestamo } from "@/lib/prestamos-capital";
 
 type Params = { params: Promise<{ id: string; cuotaId: string }> };
@@ -79,6 +80,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         ...(nuevoEstado === "LIQUIDADO" ? { fechaPagoReal: fechaPago } : {}),
       },
     });
+    await sincronizarPeriodoDeCxP(tx, id);
 
     // 5. Redistribuir el saldo restante
     if (nuevoEstado === "LIQUIDADO") {

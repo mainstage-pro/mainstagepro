@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { format, isBefore, addMonths, startOfMonth, startOfDay, addDays } from "date-fns";
 import { es } from "date-fns/locale";
 import { calcularSiguienteFecha, RecurrenciaConfig } from "@/lib/recurrencia-finanzas";
@@ -125,4 +126,28 @@ export async function generarPeriodosGastosRecurrentes() {
   }
   
   return resultados;
+}
+
+type TxCliente = Prisma.TransactionClient;
+
+/**
+ * El periodo de un gasto recurrente refleja el estado de SU CxP: liquidada →
+ * PAGADO; si se borra un abono y deja de estar liquidada → PENDIENTE_PAGO.
+ * Llamar después de actualizar la CxP, dentro de la misma transacción.
+ */
+export async function sincronizarPeriodoDeCxP(tx: TxCliente, cuentaPagarId: string) {
+  const cxp = await tx.cuentaPagar.findUnique({
+    where: { id: cuentaPagarId },
+    select: { estado: true, periodoGasto: { select: { id: true, estado: true } } },
+  });
+  const periodo = cxp?.periodoGasto;
+  if (!periodo || periodo.estado === "CANCELADO") return;
+
+  const nuevo =
+    cxp.estado === "LIQUIDADO" ? "PAGADO"
+    : periodo.estado === "PAGADO" ? "PENDIENTE_PAGO"
+    : periodo.estado;
+  if (nuevo !== periodo.estado) {
+    await tx.periodoGastoRecurrente.update({ where: { id: periodo.id }, data: { estado: nuevo } });
+  }
 }
