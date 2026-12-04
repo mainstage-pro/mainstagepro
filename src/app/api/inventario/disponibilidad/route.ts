@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
   // 4. Acumular comprometido
   const comprometido: Record<string, {
     cantidad: number;
-    eventos: Array<{ tipo: "COT" | "PROY"; ref: string; nombre: string; estado: string; fecha: string | null }>
+    eventos: Array<{ tipo: "COT" | "PROY"; ref: string; nombre: string; estado: string; fecha: string | null; cantidad: number }>
   }> = {};
 
   for (const cot of cotizacionesEnFecha) {
@@ -107,15 +107,17 @@ export async function GET(req: NextRequest) {
         for (const c of comps) {
           if (!c.equipoId) continue;
           if (!comprometido[c.equipoId]) comprometido[c.equipoId] = { cantidad: 0, eventos: [] };
-          comprometido[c.equipoId].cantidad += Math.round((c.cantidad ?? 0) * linea.cantidad);
-          comprometido[c.equipoId].eventos.push(evento);
+          const cant = Math.round((c.cantidad ?? 0) * linea.cantidad);
+          comprometido[c.equipoId].cantidad += cant;
+          comprometido[c.equipoId].eventos.push({ ...evento, cantidad: cant });
         }
         continue;
       }
       if (!linea.equipoId) continue;
       if (!comprometido[linea.equipoId]) comprometido[linea.equipoId] = { cantidad: 0, eventos: [] };
-      comprometido[linea.equipoId].cantidad += Math.round(linea.cantidad);
-      comprometido[linea.equipoId].eventos.push(evento);
+      const cant = Math.round(linea.cantidad);
+      comprometido[linea.equipoId].cantidad += cant;
+      comprometido[linea.equipoId].eventos.push({ ...evento, cantidad: cant });
     }
   }
 
@@ -130,20 +132,22 @@ export async function GET(req: NextRequest) {
         nombre: proy.nombre,
         estado: proy.estado,
         fecha: proy.fechaEvento ? proy.fechaEvento.toISOString().split("T")[0] : null,
+        cantidad: pe.cantidad,
       });
     }
   }
 
   // Una misma cotización/proyecto puede tener varias líneas del mismo equipo:
-  // deduplicar por tipo+ref para no listar la misma referencia varias veces.
+  // deduplicar por tipo+ref (sumando sus cantidades) para no listar la misma referencia varias veces.
   for (const info of Object.values(comprometido)) {
-    const vistos = new Set<string>();
-    info.eventos = info.eventos.filter((e) => {
+    const porRef = new Map<string, (typeof info.eventos)[number]>();
+    for (const e of info.eventos) {
       const key = `${e.tipo}-${e.ref}`;
-      if (vistos.has(key)) return false;
-      vistos.add(key);
-      return true;
-    });
+      const previo = porRef.get(key);
+      if (previo) previo.cantidad += e.cantidad;
+      else porRef.set(key, { ...e });
+    }
+    info.eventos = [...porRef.values()];
   }
 
   // 5. Resultado por equipo

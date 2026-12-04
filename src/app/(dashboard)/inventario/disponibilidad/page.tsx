@@ -16,7 +16,7 @@ interface EquipoDisp {
   comprometido: number;
   disponible: number;
   sobredemanda: number;
-  eventos: Array<{ tipo: "COT" | "PROY"; ref: string; nombre: string; estado: string; fecha: string | null }>;
+  eventos: Array<{ tipo: "COT" | "PROY"; ref: string; nombre: string; estado: string; fecha: string | null; cantidad: number }>;
 }
 
 interface EventoResumen {
@@ -325,7 +325,8 @@ export default function DisponibilidadPage() {
                                         )}
                                         <span className="text-gray-400 font-mono shrink-0">{ev.ref}</span>
                                         <span className="text-gray-300 truncate">{ev.nombre}</span>
-                                        <span className={`ml-auto px-1.5 py-0.5 rounded text-[10px] shrink-0 ${ESTADO_BADGE[ev.estado] ?? "bg-gray-800 text-gray-400"}`}>
+                                        <span className="ml-auto text-yellow-400 font-semibold tabular-nums shrink-0">{ev.cantidad} pzas</span>
+                                        <span className={` px-1.5 py-0.5 rounded text-[10px] shrink-0 ${ESTADO_BADGE[ev.estado] ?? "bg-gray-800 text-gray-400"}`}>
                                           {ev.estado}
                                         </span>
                                       </div>
