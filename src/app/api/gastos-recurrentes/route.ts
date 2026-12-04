@@ -52,6 +52,7 @@ export async function POST(req: NextRequest) {
         fechaInicio: new Date(data.fechaInicio),
         fechaFin: data.fechaFin ? new Date(data.fechaFin) : null,
         diaVencimiento: data.diaVencimiento ? parseInt(data.diaVencimiento, 10) : null,
+        mesVencido: data.mesVencido === true,
         proveedorId: data.proveedorId || null,
         empresaId: data.empresaId || null,
         acreedorLibre: data.acreedorLibre || null,

@@ -23,6 +23,7 @@ export default function NuevoGastoRecurrentePage() {
     fechaInicio: new Date().toISOString().split("T")[0],
     fechaFin: "",
     diaVencimiento: "",
+    mesVencido: false,
     proveedorId: "",
     empresaId: "",
     acreedorLibre: "",
@@ -162,6 +163,10 @@ export default function NuevoGastoRecurrentePage() {
             <div>
               <label className="block text-xs font-medium mb-1 text-[#d1d5db]">Día de Vencimiento</label>
               <input type="number" min="1" max="31" className="w-full bg-[#1a1a1a] border border-[#333] rounded-lg p-2 text-white focus:border-[#B3985B] outline-none" value={form.diaVencimiento} onChange={e => setForm({...form, diaVencimiento: e.target.value})} placeholder="Ej. 15" />
+              <label className="mt-2 flex items-center gap-2 text-xs text-[#d1d5db]">
+                <input type="checkbox" checked={form.mesVencido} onChange={e => setForm({...form, mesVencido: e.target.checked})} />
+                Mes vencido: cada mes se paga el mes siguiente
+              </label>
             </div>
 
             <div>

@@ -6037,6 +6037,10 @@ model GastoRecurrente {
   fechaInicio    DateTime
   fechaFin       DateTime?
   diaVencimiento Int? // Día límite
+  // Mes vencido: el periodo de un mes se paga el mes siguiente (renta de
+  // noviembre vence el diaVencimiento de diciembre). El periodo conserva el
+  // nombre del mes que se paga.
+  mesVencido     Boolean   @default(false)
 
   categoriaId String?
   categoria   CategoriaFinanciera? @relation(fields: [categoriaId], references: [id])

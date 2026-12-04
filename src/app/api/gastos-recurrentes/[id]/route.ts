@@ -76,6 +76,7 @@ export async function PUT(
         fechaInicio: data.fechaInicio ? new Date(data.fechaInicio) : undefined,
         fechaFin: data.fechaFin ? new Date(data.fechaFin) : null,
         diaVencimiento: data.diaVencimiento ? parseInt(data.diaVencimiento, 10) : null,
+        mesVencido: typeof data.mesVencido === "boolean" ? data.mesVencido : undefined,
         proveedorId: data.proveedorId,
         empresaId: data.empresaId,
         acreedorLibre: data.acreedorLibre,

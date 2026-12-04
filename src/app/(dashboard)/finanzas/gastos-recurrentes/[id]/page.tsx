@@ -138,7 +138,7 @@ export default function DetalleGastoRecurrentePage() {
               </div>
               <div>
                 <span className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1">Día Vencimiento</span>
-                <span className="font-medium text-[#d1d5db]">{gasto.diaVencimiento || "Automático"}</span>
+                <span className="font-medium text-[#d1d5db]">{gasto.diaVencimiento || "Automático"}{gasto.mesVencido ? " del mes siguiente" : ""}</span>
               </div>
               <div className="col-span-2">
                 <span className="block text-[#9ca3af] text-xs uppercase tracking-wider mb-1">Descripción</span>

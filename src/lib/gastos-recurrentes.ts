@@ -50,11 +50,11 @@ export async function generarPeriodosGastosRecurrentes() {
           break; // Llegamos al final del gasto
         }
 
-        // Calcular vencimiento
-        let vencimiento = fechaBase;
+        // Calcular vencimiento (mes vencido → se paga el mes siguiente)
+        let vencimiento = gasto.mesVencido ? addMonths(fechaBase, 1) : fechaBase;
         if (gasto.diaVencimiento) {
-            const year = fechaBase.getFullYear();
-            const month = fechaBase.getMonth();
+            const year = vencimiento.getFullYear();
+            const month = vencimiento.getMonth();
             const diasEnMes = new Date(year, month + 1, 0).getDate();
             const diaAjustado = Math.min(gasto.diaVencimiento, diasEnMes);
             vencimiento = new Date(year, month, diaAjustado);
