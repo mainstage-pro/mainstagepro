@@ -14,12 +14,12 @@
  *
  * Una sola canción por renglón, a todo el ancho del papel. Dos columnas cabrían
  * en menos hojas pero a costa de la mitad de la letra, y la hoja no se lee desde
- * el otro extremo del escenario. Cuando el repertorio no cabe se reparte en
- * varias hojas: el papel es barato y la cinta también.
+ * el otro extremo del escenario. Cuando el repertorio no cabe en una se reparte
+ * en dos hojas, nunca más: si tampoco cabe en dos, se encoge la letra.
  *
  * El tamaño de letra no está escrito: se calcula para que el setlist llene la
- * hoja con la letra más grande que el ancho permita, y de ahí sale cuántas hojas
- * son — no al revés.
+ * hoja con la letra más grande que el ancho permita (tope 40pt), y de ahí sale
+ * si son una o dos hojas.
  */
 import React from "react";
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
@@ -60,6 +60,10 @@ const SANGRIA_CUERPO = 7;
 /// el título ya se lee desde el fondo del foro, y el repertorio completo cabe en
 /// dos o tres hojas en vez de media resma.
 const FUENTE_MAXIMA = 40;
+/// Qué parte del alto del renglón ocupa la letra. Más alto = renglones más
+/// pegados; 0.78 deja aire suficiente entre títulos sin desperdiciar hoja.
+const PROPORCION_LETRA = 0.78;
+const HOJAS_MAXIMAS = 2;
 
 const s = StyleSheet.create({
   page: { backgroundColor: "#ffffff", fontFamily: "Helvetica", padding: PADDING },
@@ -142,12 +146,15 @@ export function SetlistEscenarioPDF({ data }: { data: SetlistEscenarioData }) {
   const caracteres = Math.max(...data.renglones.map((r) => (r.posicion === null ? 0 : r.titulo.length)), 1);
   const porAncho = Math.min(ancho / (0.55 * caracteres + 1.75), FUENTE_MAXIMA);
 
-  // Cuántos renglones caben con esa letra; de ahí salen las hojas. Al revés
-  // (hojas primero) es como se llega a un setlist ilegible.
-  const hojas = repartir(data.renglones, Math.max(1, Math.floor(alto / (porAncho / 0.68))));
+  // Cuántos renglones caben con esa letra; de ahí salen las hojas. Pero nunca
+  // más de HOJAS_MAXIMAS: el crew pega dos hojas lado a lado en el piso, una
+  // tercera ya no cabe frente al monitor. Si el repertorio no cabe, se encoge la
+  // letra en vez de sacar otra hoja.
+  const caben = Math.max(1, Math.floor(alto / (porAncho / PROPORCION_LETRA)));
+  const hojas = repartir(data.renglones, Math.max(caben, Math.ceil(data.renglones.length / HOJAS_MAXIMAS)));
   const porHoja = Math.max(...hojas.map((h) => h.length), 1);
 
-  const fuente = Math.min(porAncho, (alto / porHoja) * 0.68);
+  const fuente = Math.min(porAncho, (alto / porHoja) * PROPORCION_LETRA);
   const fuenteMomento = Math.max(fuente * 0.5, 7);
   const fuenteDetalle = Math.max(fuente * 0.4, 9);
 
